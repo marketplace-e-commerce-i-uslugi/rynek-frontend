@@ -1,0 +1,175 @@
+import type { Address, ChannelRef, Id, IsoDateTime, Money } from './common';
+
+/* ---------- cart-service ---------- */
+
+export interface CartItem {
+  id: Id;
+  offerId: Id;
+  title: string;
+  unitPrice: Money;
+  quantity: number;
+  tone: 1 | 2 | 3 | 4;
+  placeholder: string;
+}
+
+export interface CartSellerGroup {
+  channel: ChannelRef;
+  items: CartItem[];
+  shipping?: { methodId: string; pickupPointId?: string | null } | null;
+}
+
+export interface Cart {
+  groups: CartSellerGroup[];
+  itemsCount: number;
+  itemsTotal: Money;
+}
+
+export interface CheckoutPreview {
+  itemsTotal: Money;
+  shippingTotal: Money;
+  total: Money;
+}
+
+/* ---------- shipping-service ---------- */
+
+export interface ShippingMethod {
+  id: string;
+  name: string;
+  price: Money;
+  eta: string;
+  needsPickupPoint: boolean;
+}
+
+export interface PickupPoint {
+  id: string;
+  name: string;
+  address: string;
+  distanceKm: number;
+}
+
+export interface Shipment {
+  id: Id;
+  carrier: string;
+  trackingNumber: string;
+}
+
+export interface TrackingEvent {
+  at: IsoDateTime;
+  status: string;
+  location?: string;
+}
+
+/* ---------- order-service ---------- */
+
+export type OrderStatus = 'Oczekuje na płatność' | 'Do wysłania' | 'W drodze' | 'Zrealizowane' | 'Anulowane';
+
+export interface OrderLine {
+  offerId: Id;
+  title: string;
+  quantity: number;
+  unitPrice: Money;
+}
+
+export interface Order {
+  id: Id;
+  number: string;
+  status: OrderStatus;
+  createdAt: IsoDateTime;
+  channel: ChannelRef;
+  buyerName: string;
+  lines: OrderLine[];
+  total: Money;
+  shippingAddress?: Address | null;
+  shipmentId?: Id | null;
+  paymentId?: Id | null;
+  reviewed?: boolean;
+}
+
+export interface OrderTimelineEntry {
+  status: OrderStatus;
+  at: IsoDateTime;
+}
+
+export interface CreateOrderRequest {
+  source: 'CART' | 'BUY_NOW';
+  offerId?: Id;
+  quantity?: number;
+  addressId: Id;
+}
+
+/* ---------- payment-service ---------- */
+
+export type PaymentMethodId = 'BLIK' | 'CARD' | 'TRANSFER';
+
+export interface PaymentMethod {
+  id: PaymentMethodId;
+  name: string;
+  description: string;
+}
+
+export interface CreatePaymentRequest {
+  referenceType: 'ORDER' | 'BOOKING';
+  referenceId: Id;
+  method: PaymentMethodId;
+}
+
+export interface Payment {
+  id: Id;
+  status: 'PENDING' | 'WAITING_FOR_BLIK' | 'SUCCEEDED' | 'FAILED' | 'REFUNDED';
+  amount: Money;
+  redirectUrl?: string | null;
+}
+
+export interface Balance {
+  available: Money;
+  pending: Money;
+}
+
+export interface Payout {
+  id: Id;
+  amount: Money;
+  createdAt: IsoDateTime;
+  status: 'W realizacji' | 'Wypłacono';
+}
+
+export interface PayoutAccount {
+  holder: string;
+  iban: string;
+}
+
+/* ---------- booking-service ---------- */
+
+export interface Availability {
+  weekly: { day: number; from: string; to: string }[];
+  exceptions: { date: string; closed: boolean }[];
+  slotMinutes: number;
+}
+
+export interface Slot {
+  start: IsoDateTime;
+  free: boolean;
+}
+
+export type BookingStatus = 'Oczekuje' | 'Potwierdzona' | 'Inny termin' | 'Anulowana' | 'Wykonana';
+
+export interface Booking {
+  id: Id;
+  offerId: Id;
+  offerTitle: string;
+  channel: ChannelRef;
+  customerName: string;
+  start: IsoDateTime;
+  address: string;
+  notes?: string;
+  status: BookingStatus;
+  estimatedPrice: Money;
+  deposit: Money;
+  reviewed?: boolean;
+}
+
+export interface CreateBookingRequest {
+  offerId: Id;
+  start: IsoDateTime;
+  address: string;
+  notes?: string;
+}

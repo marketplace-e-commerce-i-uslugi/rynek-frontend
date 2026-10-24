@@ -1,0 +1,192 @@
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { switchMap } from 'rxjs';
+import { Apis } from '../../core/api/apis';
+import type { AddressInput, Order, Payment, PaymentMethodId } from '../../core/api/models';
+import { formatMoney, pln } from '../../core/format/format';
+import { MoneyPipe } from '../../core/format/format.pipes';
+import { CartStore } from '../../core/stores/cart.store';
+import { ToastService } from '../../core/toast.service';
+import { PageHeader } from '../../ui/page-header';
+import { StateView } from '../../ui/state-view';
+import { Thumb } from '../../ui/thumb';
+import { PaymentStep } from './payment-step';
+
+/**
+ * Screen08 Dostawa i płatność. Z koszyka (source CART) albo „Kup teraz” (?offerId=&qty=, source BUY_NOW).
+ * identity: adresy; shipping: metody; order: POST /orders (Idempotency-Key); payment: POST /payments, /blik.
+ * Jedyny przycisk accent zawiera kwotę: „Zapłać 398,99 zł”.
+ */
+@Component({
+  selector: 'r-checkout-page',
+  imports: [FormsModule, PageHeader, StateView, Thumb, PaymentStep, MoneyPipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    .layout { display: grid; gap: 24px; align-items: start; }
+    @media (min-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr) 280px; } .sum { position: sticky; top: 80px; } }
+    .r-opt { min-height: 52px; padding: 6px 12px; margin-bottom: 8px; }
+    .t-over { margin: 16px 0 8px; }
+  `,
+  template: `
+    <div class="page medium">
+      <r-page-header title="Dostawa i płatność" [large]="true" />
+      <div class="layout">
+        <div>
+          <fieldset style="border:0;margin:0;padding:0">
+            <legend class="t-over">Adres dostawy</legend>
+            <r-state [res]="addresses" emptyTitle="Dodaj adres dostawy" emptyIcon="pin">
+              @for (a of addresses.value() ?? []; track a.id) {
+                <label class="r-opt" [class.on]="addressId() === a.id">
+                  <input type="radio" class="sr-only" name="addr" [checked]="addressId() === a.id" (change)="addressId.set(a.id)" />
+                  <span class="r-rd" [class.on]="addressId() === a.id" aria-hidden="true"></span>
+                  <span class="grow"><b>{{ a.fullName }}</b> · {{ a.phone }}<span class="t-cap" style="color:var(--ink);display:block">{{ a.street }}, {{ a.postalCode }} {{ a.city }}</span></span>
+                </label>
+              }
+            </r-state>
+            @if (!adding()) {
+              <button type="button" class="r-btn ghost sm" (click)="adding.set(true)">Dodaj nowy adres</button>
+            } @else {
+              <form class="r-card" (ngSubmit)="addAddress()">
+                <div class="g2">
+                  <label><span class="r-label">Imię i nazwisko</span><span class="r-input"><input name="fn" autocomplete="name" [(ngModel)]="draft.fullName" required /></span></label>
+                  <label><span class="r-label">Telefon</span><span class="r-input"><input name="ph" autocomplete="tel" [(ngModel)]="draft.phone" required /></span></label>
+                </div>
+                <label style="display:block;margin-top:10px"><span class="r-label">Ulica i numer</span><span class="r-input"><input name="st" autocomplete="street-address" [(ngModel)]="draft.street" required /></span></label>
+                <div class="g2" style="margin-top:10px">
+                  <label><span class="r-label">Kod pocztowy</span><span class="r-input"><input name="pc" autocomplete="postal-code" [(ngModel)]="draft.postalCode" required /></span></label>
+                  <label><span class="r-label">Miejscowość</span><span class="r-input"><input name="ci" autocomplete="address-level2" [(ngModel)]="draft.city" required /></span></label>
+                </div>
+                <div class="row" style="margin-top:12px"><button type="submit" class="r-btn sm">Zapisz adres</button><button type="button" class="r-btn ghost sm" (click)="adding.set(false)">Anuluj</button></div>
+              </form>
+            }
+          </fieldset>
+
+          @if (offerId()) {
+            <fieldset style="border:0;margin:0;padding:0">
+              <legend class="t-over">Sposób dostawy</legend>
+              @for (m of methods.value() ?? []; track m.id) {
+                <label class="r-opt" [class.on]="methodId() === m.id">
+                  <input type="radio" class="sr-only" name="ship" [checked]="methodId() === m.id" (change)="methodId.set(m.id)" />
+                  <span class="r-rd" [class.on]="methodId() === m.id" aria-hidden="true"></span>
+                  <span class="grow"><b>{{ m.name }}</b><span class="t-cap" style="color:var(--ink);display:block">{{ m.eta }} · {{ m.price | money }}</span></span>
+                </label>
+              }
+            </fieldset>
+          } @else {
+            <p class="t-cap" style="margin-top:12px">Sposób dostawy dla każdego sprzedawcy wybierasz w koszyku.</p>
+          }
+
+          <r-payment-step [compact]="true" [pending]="pending()" (methodChange)="payMethod.set($event)" (paid)="finish($event)" />
+        </div>
+
+        <aside class="r-card sum" aria-label="Podsumowanie">
+          <h2 class="t-h3">Podsumowanie</h2>
+          @if (offerId()) {
+            @if (offer.value(); as o) {
+              <div class="row" style="margin:12px 0;align-items:flex-start"><div style="width:72px;flex:none"><r-thumb [tone]="o.tone" [placeholder]="o.placeholder" /></div><div class="grow t-cap" style="color:var(--ink)">{{ o.title }} × {{ qty() }}</div></div>
+            }
+          } @else {
+            @for (g of cartRes.value()?.groups ?? []; track g.channel.id) {
+              @for (i of g.items; track i.id) { <div class="t-cap" style="color:var(--ink);margin-top:6px">{{ i.title }} × {{ i.quantity }}</div> }
+            }
+          }
+          <div class="row" style="margin-top:8px"><span class="grow muted">Produkty</span>{{ itemsTotal() | money }}</div>
+          <div class="row"><span class="grow muted">Dostawa</span>{{ shippingTotal() | money }}</div>
+          <hr class="hr" />
+          <div class="row"><b class="grow">Razem</b><span class="r-price" style="font-size:22px">{{ total() | money }}</span></div>
+          <button type="button" class="r-btn accent block" style="margin-top:14px" [disabled]="busy() || !addressId() || !!pending()" (click)="pay()">
+            {{ busy() ? 'Przetwarzanie…' : 'Zapłać ' + totalText() }}
+          </button>
+          @if (!addressId()) { <p class="t-cap" style="margin-top:6px">Wybierz adres dostawy.</p> }
+        </aside>
+      </div>
+    </div>
+  `,
+})
+export class CheckoutPage {
+  readonly offerId = input<string | undefined>(undefined);
+  readonly qtyParam = input<string | undefined>(undefined, { alias: 'qty' });
+  private readonly api = inject(Apis);
+  private readonly cart = inject(CartStore);
+  private readonly toast = inject(ToastService);
+  private readonly router = inject(Router);
+
+  protected readonly qty = computed(() => Math.max(1, Number(this.qtyParam() ?? 1)));
+  protected readonly addressId = signal<string | null>(null);
+  protected readonly methodId = signal('inpost');
+  protected readonly payMethod = signal<PaymentMethodId>('BLIK');
+  protected readonly adding = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly pending = signal<Payment | null>(null);
+  private orders: Order[] = [];
+  protected draft: AddressInput = { fullName: '', phone: '', street: '', postalCode: '', city: '' };
+
+  protected readonly addresses = rxResource({ stream: () => this.api.identity.listAddresses() });
+  protected readonly offer = rxResource({ params: () => this.offerId(), stream: ({ params }) => this.api.catalog.getOffer(params) });
+  protected readonly methods = rxResource({ params: () => this.offerId(), stream: ({ params }) => this.api.shipping.listShippingMethods([params]) });
+  protected readonly cartRes = rxResource({ params: () => (this.offerId() ? undefined : true), stream: () => this.api.cart.getCart() });
+  private readonly preview = rxResource({ params: () => (this.offerId() ? undefined : true), stream: () => this.api.cart.previewCheckout() });
+
+  protected readonly itemsTotal = computed(() =>
+    this.offerId() ? pln((this.offer.value()?.price.amount ?? 0) * this.qty()) : this.preview.value()?.itemsTotal ?? pln(0),
+  );
+  protected readonly shippingTotal = computed(() =>
+    this.offerId() ? this.methods.value()?.find((m) => m.id === this.methodId())?.price ?? pln(0) : this.preview.value()?.shippingTotal ?? pln(0),
+  );
+  protected readonly total = computed(() => pln(this.itemsTotal().amount + this.shippingTotal().amount));
+  protected readonly totalText = computed(() => formatMoney(this.total()));
+
+  constructor() {
+    effect(() => {
+      const list = this.addresses.value();
+      if (list?.length && !this.addressId()) this.addressId.set((list.find((a) => a.isDefault) ?? list[0]).id);
+    });
+  }
+
+  protected addAddress(): void {
+    this.api.identity.createAddress(this.draft).subscribe({
+      next: (a) => {
+        this.adding.set(false);
+        this.addressId.set(a.id);
+        this.addresses.reload();
+      },
+      error: (e) => this.toast.error(e),
+    });
+  }
+
+  protected pay(): void {
+    const addressId = this.addressId();
+    if (!addressId) return;
+    this.busy.set(true);
+    const offerId = this.offerId();
+    const create = offerId
+      ? this.api.order.createOrder({ source: 'BUY_NOW', offerId, quantity: this.qty(), addressId })
+      : this.api.order.createOrder({ source: 'CART', addressId });
+    create
+      .pipe(
+        switchMap((orders) => {
+          this.orders = orders;
+          return this.api.payment.createPayment({ referenceType: 'ORDER', referenceId: orders.map((o) => o.id).join(','), method: this.payMethod() });
+        }),
+      )
+      .subscribe({
+        next: (payment) => {
+          this.busy.set(false);
+          this.cart.refresh();
+          if (payment.status === 'WAITING_FOR_BLIK') this.pending.set(payment);
+          else if (payment.redirectUrl) location.href = payment.redirectUrl;
+          else this.finish(payment);
+        },
+        error: (e) => {
+          this.busy.set(false);
+          this.toast.error(e);
+        },
+      });
+  }
+
+  protected finish(payment: Payment): void {
+    void this.router.navigate(['/zamowienie/potwierdzenie'], { queryParams: { payment: payment.id, orders: this.orders.map((o) => o.id).join(',') } });
+  }
+}

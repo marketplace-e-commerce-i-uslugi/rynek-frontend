@@ -1,0 +1,97 @@
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { Apis } from '../../core/api/apis';
+import type { Booking } from '../../core/api/models';
+import { DateTimePipe, MoneyPipe } from '../../core/format/format.pipes';
+import { ToastService } from '../../core/toast.service';
+import { Icon } from '../../ui/icon';
+import { PageHeader } from '../../ui/page-header';
+import { Sheet } from '../../ui/sheet';
+import { StateView } from '../../ui/state-view';
+import { statusClass } from './status';
+
+/** Moje rezerwacje: booking /bookings/mine, /cancel, /calendar.ics; opinia po usłudze: engagement /bookings/{id}/review. */
+@Component({
+  selector: 'r-bookings-page',
+  imports: [FormsModule, RouterLink, Icon, PageHeader, StateView, Sheet, DateTimePipe, MoneyPipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    .stars button { border: 0; background: none; cursor: pointer; font-size: 28px; color: var(--line-strong); min-width: 44px; min-height: 44px; }
+    .stars button.on { color: var(--star); }
+  `,
+  template: `
+    <div class="page narrow">
+      <r-page-header title="Moje rezerwacje" [large]="true" />
+      <r-state [res]="bookings" emptyTitle="Brak rezerwacji" emptyText="Zarezerwuj termin na karcie usługi." emptyIcon="calendar">
+        @for (b of bookings.value()?.items ?? []; track b.id) {
+          <article class="r-card" style="margin-bottom:10px">
+            <div class="row"><a class="grow" [routerLink]="['/oferta', b.offerId]"><b>{{ b.offerTitle }}</b></a><span [class]="'r-status ' + cls(b.status)">{{ b.status }}</span></div>
+            <dl class="kv" style="margin-top:8px">
+              <dt>Termin</dt><dd>{{ b.start | dateTime }}</dd>
+              <dt>Wykonawca</dt><dd>{{ b.channel.name }}</dd>
+              <dt>Adres</dt><dd>{{ b.address }}</dd>
+              <dt>Szac. cena</dt><dd>{{ b.estimatedPrice | money }}@if (b.deposit.amount) { (zaliczka {{ b.deposit | money }}) }</dd>
+            </dl>
+            <div class="row wrap-row" style="margin-top:10px;gap:8px">
+              @if (b.status !== 'Anulowana' && b.status !== 'Wykonana') {
+                <button type="button" class="r-btn sm secondary" (click)="ics(b)"><r-icon name="calendar" [size]="16" />Do kalendarza</button>
+                <button type="button" class="r-btn sm danger" (click)="cancel(b)">Anuluj</button>
+              }
+              @if (b.status === 'Wykonana' && !b.reviewed) { <button type="button" class="r-btn sm" (click)="reviewFor.set(b)">Wystaw opinię</button> }
+            </div>
+          </article>
+        }
+      </r-state>
+    </div>
+    @if (reviewFor(); as b) {
+      <r-sheet title="Opinia o usłudze" (closed)="reviewFor.set(null)">
+        <div class="stars row" role="radiogroup" aria-label="Ocena">
+          @for (n of [1, 2, 3, 4, 5]; track n) { <button type="button" role="radio" [class.on]="n <= rating()" [attr.aria-checked]="n === rating()" [attr.aria-label]="n + ' na 5'" (click)="rating.set(n)">★</button> }
+        </div>
+        <label class="r-label" for="rt">Komentarz</label>
+        <div class="r-input area"><textarea id="rt" name="rt" [(ngModel)]="text"></textarea></div>
+        <button type="button" class="r-btn block" style="margin-top:12px" (click)="review(b)">Opublikuj opinię</button>
+      </r-sheet>
+    }
+  `,
+})
+export class BookingsPage {
+  private readonly api = inject(Apis);
+  private readonly toast = inject(ToastService);
+  protected readonly bookings = rxResource({ stream: () => this.api.booking.listMyBookings() });
+  protected readonly reviewFor = signal<Booking | null>(null);
+  protected readonly rating = signal(5);
+  protected text = '';
+  protected readonly cls = statusClass;
+
+  protected cancel(b: Booking): void {
+    this.api.booking.cancelBooking(b.id).subscribe({ next: () => (this.toast.show('Rezerwacja anulowana'), this.bookings.reload()), error: (e) => this.toast.error(e) });
+  }
+
+  protected ics(b: Booking): void {
+    this.api.booking.getCalendarEvent(b.id).subscribe({
+      next: (res) => {
+        const url = URL.createObjectURL(res.body ?? new Blob());
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `rezerwacja-${b.id}.ics`;
+        a.click();
+        URL.revokeObjectURL(url);
+      },
+      error: (e) => this.toast.error(e),
+    });
+  }
+
+  protected review(b: Booking): void {
+    this.api.engagement.reviewBooking(b.id, { rating: this.rating(), text: this.text }).subscribe({
+      next: () => {
+        this.reviewFor.set(null);
+        this.toast.show('Dziękujemy za opinię');
+        this.bookings.reload();
+      },
+      error: (e) => this.toast.error(e),
+    });
+  }
+}

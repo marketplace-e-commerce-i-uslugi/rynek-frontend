@@ -1,0 +1,283 @@
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { switchMap } from 'rxjs';
+import { Apis } from '../../core/api/apis';
+import type { ChatMessage, ChatRole } from '../../core/api/models';
+import { parseZloty, pln } from '../../core/format/format';
+import { RelativeDayPipe } from '../../core/format/format.pipes';
+import { ChatRealtimeService } from '../../core/realtime/chat-realtime.service';
+import { SessionCounts } from '../../core/stores/session-counts';
+import { ToastService } from '../../core/toast.service';
+import { Avatar } from '../../ui/avatar';
+import { ChatBubble } from '../../ui/chat-bubble';
+import { Icon } from '../../ui/icon';
+import { offerPrice } from '../../ui/offer-tile';
+import { Sheet } from '../../ui/sheet';
+import { StateView } from '../../ui/state-view';
+import { Thumb } from '../../ui/thumb';
+
+/**
+ * Screen07 Wiadomości: lista rozmów (Wszystkie / Kupuję / Sprzedaję) i wątek z przypiętą ofertą, szybkimi odpowiedziami,
+ * „Zaproponuj cenę”, załącznikiem (media-service) i blokowaniem. Web: dwa panele; mobile: lista albo wątek.
+ * Nowe wiadomości na żywo przez WS /ws/chat (ChatRealtimeService); bez WS wątek odświeża się po wysłaniu.
+ */
+@Component({
+  selector: 'r-messages-page',
+  imports: [FormsModule, RouterLink, Avatar, ChatBubble, Icon, Thumb, StateView, Sheet, RelativeDayPipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    .panes { display: grid; min-height: calc(100vh - 64px - 120px); }
+    @media (min-width: 800px) { .panes { grid-template-columns: 300px minmax(0, 1fr); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; min-height: calc(100vh - 64px - 64px); } .list { border-right: 1px solid var(--line); } }
+    .list { padding: 8px; }
+    .conv { display: flex; gap: 10px; align-items: center; padding: 10px 8px; border-radius: 12px; min-height: 64px; color: var(--ink); }
+    .conv.on { background: var(--brand-tint); }
+    .conv:hover { background: var(--surface-muted); }
+    .ellipsis { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .thread { display: flex; flex-direction: column; min-width: 0; }
+    .msgs { flex: 1; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; overflow-y: auto; max-height: calc(100vh - 64px - 300px); }
+    .composer { padding: 8px 12px 14px; background: var(--surface-raised); border-top: 1px solid var(--line); }
+    .pin { display: flex; gap: 10px; align-items: center; padding: 8px; margin: 12px 16px 0; }
+    .pin .t { width: 72px; flex: none; }
+    @media (max-width: 799.98px) { .hide-m { display: none !important; } }
+  `,
+  template: `
+    <div class="page">
+      <div class="panes">
+        <section class="list" [class.hide-m]="!!id()" aria-label="Rozmowy">
+          <h1 class="t-h1" style="padding:6px 8px 10px">Wiadomości</h1>
+          <div class="r-chips" role="radiogroup" aria-label="Filtr rozmów" style="padding:0 8px 8px">
+            @for (f of filters; track f.label) {
+              <button type="button" class="r-chip" role="radio" [class.on]="role() === f.role" [attr.aria-checked]="role() === f.role" (click)="role.set(f.role)">{{ f.label }}</button>
+            }
+          </div>
+          <r-state [res]="chats" emptyTitle="Brak rozmów" emptyText="Napisz do sprzedawcy z karty oferty." emptyIcon="chat">
+            @for (c of chats.value()?.items ?? []; track c.id) {
+              <a class="conv" [class.on]="c.id === id()" [routerLink]="['/wiadomosci', c.id]" [attr.aria-current]="c.id === id() ? 'page' : null">
+                <r-avatar [name]="c.counterpart.name" />
+                <div class="grow">
+                  <div class="row"><b class="grow ellipsis">{{ c.counterpart.name }}</b><span class="r-time">{{ c.lastMessageAt | relativeDay }}</span></div>
+                  <div class="r-meta ellipsis">{{ c.role === 'selling' ? 'Sprzedajesz · ' : '' }}{{ c.lastMessage || 'Nowa rozmowa' }}</div>
+                </div>
+                @if (c.unread) { <span class="r-status ok">{{ c.unread }}<span class="sr-only"> nieprzeczytane</span></span> }
+              </a>
+            }
+          </r-state>
+        </section>
+
+        <section class="thread" [class.hide-m]="!id()" aria-label="Wątek">
+          @if (!id()) {
+            <div class="col" style="flex:1;align-items:center;justify-content:center;padding:32px;text-align:center">
+              <r-icon name="chat" [size]="28" /><p class="t-cap" style="margin-top:8px">Wybierz rozmowę z listy.</p>
+            </div>
+          } @else {
+            <r-state [res]="chat">
+              @if (chat.value(); as c) {
+                <div class="row" style="padding:8px 12px;border-bottom:1px solid var(--line)">
+                  <a class="r-btn icon ghost sm only-mobile" routerLink="/wiadomosci" aria-label="Wróć do listy rozmów"><r-icon name="back" [size]="20" /></a>
+                  <div class="grow">
+                    <h2 class="t-h3">{{ c.counterpart.name }} @if (c.counterpart.verified) { <r-icon name="shield" [size]="14" tone="brandc" /> }</h2>
+                    @if (c.responseTime) { <div class="t-cap">{{ c.responseTime }}</div> }
+                  </div>
+                  <span class="r-time" [attr.title]="'Połączenie na żywo: ' + realtime.status()">{{ realtime.status() === 'online' ? 'Na żywo' : '' }}</span>
+                  <button type="button" class="r-btn icon ghost sm" (click)="blockOpen.set(true)" aria-label="Więcej opcji rozmowy"><r-icon name="more" [size]="20" /></button>
+                </div>
+                @if (c.offer; as o) {
+                  <div class="r-card pin">
+                    <div class="t"><r-thumb [tone]="o.tone" [placeholder]="o.placeholder" /></div>
+                    <div class="grow"><a class="r-title" style="font-size:14px" [routerLink]="['/oferta', o.id]">{{ o.title }}</a><div class="r-price" style="font-size:16px">{{ price(o) }}</div></div>
+                    @if (c.role === 'buying') {
+                      @if (o.type === 'PRODUCT') {
+                        <a class="r-btn sm accent" [routerLink]="['/zamowienie']" [queryParams]="{ offerId: o.id, qty: 1 }">Kup teraz</a>
+                      } @else {
+                        <a class="r-btn sm accent" [routerLink]="['/oferta', o.id]">Zarezerwuj</a>
+                      }
+                    }
+                  </div>
+                }
+                <div class="msgs" #msgs aria-live="polite">
+                  @for (m of messages(); track m.id) {
+                    <r-chat-bubble [message]="m" [canRespond]="c.role === 'selling'" (accept)="respondPrice($event, true)" (decline)="respondPrice($event, false)" />
+                  } @empty {
+                    <p class="t-cap" style="text-align:center">Zacznij rozmowę. Nie podawaj numeru telefonu, dopóki nie chcesz.</p>
+                  }
+                </div>
+                @if (c.blocked) {
+                  <p class="composer t-cap" role="status">Rozmowa jest zablokowana.</p>
+                } @else {
+                  <div class="composer">
+                    <div class="r-chips" style="margin-bottom:8px" aria-label="Szybkie odpowiedzi">
+                      @for (q of quickReplies.value() ?? []; track q) {
+                        <button type="button" class="r-chip out" (click)="quick(q)">{{ q }}</button>
+                      }
+                    </div>
+                    <form class="row" (ngSubmit)="send()">
+                      <label class="r-btn icon ghost" style="cursor:pointer" aria-label="Dodaj załącznik">
+                        <r-icon name="attach" /><input type="file" accept="image/*" class="sr-only" (change)="attach($event)" />
+                      </label>
+                      <label class="r-input grow" style="border-radius:24px"><span class="sr-only">Wiadomość</span><input name="text" placeholder="Napisz wiadomość" [(ngModel)]="text" autocomplete="off" (input)="realtime.sendTyping(c.id)" /></label>
+                      <button type="submit" class="r-btn icon" [disabled]="!text.trim() || sending()" aria-label="Wyślij"><r-icon name="send" /></button>
+                    </form>
+                  </div>
+                }
+              }
+            </r-state>
+          }
+        </section>
+      </div>
+    </div>
+
+    @if (priceOpen()) {
+      <r-sheet title="Zaproponuj cenę" (closed)="priceOpen.set(false)">
+        <form (ngSubmit)="proposePrice()">
+          <label class="r-label" for="po">Twoja propozycja (zł)</label>
+          <div class="r-input"><input id="po" name="po" inputmode="decimal" placeholder="np. 350,00" [(ngModel)]="priceText" /> zł</div>
+          <button type="submit" class="r-btn block" style="margin-top:12px">Wyślij propozycję</button>
+        </form>
+      </r-sheet>
+    }
+    @if (blockOpen()) {
+      <r-sheet title="Opcje rozmowy" (closed)="blockOpen.set(false)">
+        <p class="t-cap" style="margin-bottom:12px">Po zablokowaniu rozmówca nie napisze do Ciebie w tej rozmowie.</p>
+        <button type="button" class="r-btn danger block" (click)="block()">Zablokuj rozmówcę</button>
+      </r-sheet>
+    }
+  `,
+})
+export class MessagesPage {
+  readonly id = input<string | undefined>(undefined);
+  private readonly api = inject(Apis);
+  private readonly toast = inject(ToastService);
+  private readonly counts = inject(SessionCounts);
+  private readonly router = inject(Router);
+  protected readonly realtime = inject(ChatRealtimeService);
+  private readonly msgsEl = viewChild<ElementRef<HTMLElement>>('msgs');
+
+  protected readonly filters: { label: string; role: ChatRole | null }[] = [{ label: 'Wszystkie', role: null }, { label: 'Kupuję', role: 'buying' }, { label: 'Sprzedaję', role: 'selling' }];
+  protected readonly role = signal<ChatRole | null>(null);
+  protected readonly sending = signal(false);
+  protected readonly priceOpen = signal(false);
+  protected readonly blockOpen = signal(false);
+  private readonly live = signal<ChatMessage[]>([]);
+  protected text = '';
+  protected priceText = '';
+
+  protected readonly chats = rxResource({ params: () => this.role(), stream: ({ params }) => this.api.chat.listChats(params) });
+  protected readonly chat = rxResource({ params: () => this.id(), stream: ({ params }) => this.api.chat.getChat(params) });
+  private readonly history = rxResource({ params: () => this.id(), stream: ({ params }) => this.api.chat.listMessages(params) });
+  protected readonly quickReplies = rxResource({
+    params: () => (this.chat.value() ? (this.chat.value()!.offer?.type === 'SERVICE' ? 'service' : 'offer') : undefined),
+    stream: ({ params }) => this.api.chat.getQuickReplies(params),
+  });
+  protected readonly messages = computed(() => [...(this.history.value()?.items ?? []), ...this.live().filter((m) => m.chatId === this.id())]);
+
+  constructor() {
+    this.realtime.connect();
+    this.realtime.events.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((e) => {
+      if (e.type === 'message' && e.message) this.live.update((l) => [...l, e.message!]);
+      if (e.chatId !== this.id()) this.chats.reload();
+    });
+    // Wejście w wątek oznacza go jako przeczytany.
+    effect(() => {
+      const id = this.id();
+      if (!id) return;
+      this.live.set([]);
+      this.api.chat.markAsRead(id).subscribe({
+        next: () => {
+          this.counts.refresh();
+          this.chats.reload();
+        },
+        error: () => undefined,
+      });
+    });
+    effect(() => {
+      this.messages();
+      queueMicrotask(() => this.msgsEl()?.nativeElement.scrollTo({ top: 1e9 }));
+    });
+  }
+
+  protected price(o: Parameters<typeof offerPrice>[0]): string {
+    return offerPrice(o);
+  }
+
+  protected quick(q: string): void {
+    if (q === 'Zaproponuj cenę') {
+      this.priceOpen.set(true);
+      return;
+    }
+    this.text = q;
+    this.send();
+  }
+
+  protected send(): void {
+    const id = this.id();
+    const text = this.text.trim();
+    if (!id || !text) return;
+    this.sending.set(true);
+    this.api.chat.createMessage(id, { text }).subscribe({
+      next: () => {
+        this.text = '';
+        this.sending.set(false);
+        this.history.reload();
+        this.chats.reload();
+      },
+      error: (e) => {
+        this.sending.set(false);
+        this.toast.error(e);
+      },
+    });
+  }
+
+  protected attach(event: Event): void {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    const id = this.id();
+    if (!file || !id) return;
+    this.api.media
+      .createUpload({ purpose: 'CHAT_ATTACHMENT', fileName: file.name, contentType: file.type, sizeBytes: file.size })
+      .pipe(
+        switchMap((ticket) => this.api.media.completeUpload(ticket.uploadId)),
+        switchMap((media) => this.api.chat.createMessage(id, { text: `Załącznik: ${file.name}`, attachmentMediaId: media.id })),
+      )
+      .subscribe({ next: () => this.history.reload(), error: (e) => this.toast.error(e) });
+  }
+
+  protected proposePrice(): void {
+    const amount = parseZloty(this.priceText);
+    const id = this.id();
+    if (!amount || !id) {
+      this.toast.show('Wpisz kwotę, np. 350,00', 'info');
+      return;
+    }
+    this.api.chat.createPriceOffer(id, pln(amount)).subscribe({
+      next: () => {
+        this.priceOpen.set(false);
+        this.priceText = '';
+        this.history.reload();
+      },
+      error: (e) => this.toast.error(e),
+    });
+  }
+
+  protected respondPrice(priceOfferId: string, accept: boolean): void {
+    const id = this.id()!;
+    (accept ? this.api.chat.acceptPriceOffer(id, priceOfferId) : this.api.chat.declinePriceOffer(id, priceOfferId)).subscribe({
+      next: () => {
+        this.toast.show(accept ? 'Propozycja przyjęta' : 'Propozycja odrzucona');
+        this.history.reload();
+      },
+      error: (e) => this.toast.error(e),
+    });
+  }
+
+  protected block(): void {
+    this.api.chat.blockParticipant(this.id()!).subscribe({
+      next: () => {
+        this.blockOpen.set(false);
+        this.toast.show('Rozmówca zablokowany');
+        this.chat.reload();
+      },
+      error: (e) => this.toast.error(e),
+    });
+  }
+}

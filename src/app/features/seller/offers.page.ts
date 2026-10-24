@@ -1,0 +1,100 @@
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+import { Apis } from '../../core/api/apis';
+import type { MyOffer, OfferStatus } from '../../core/api/models';
+import { CompactPipe, MoneyPipe, PriceFromPipe } from '../../core/format/format.pipes';
+import { ToastService } from '../../core/toast.service';
+import { Icon } from '../../ui/icon';
+import { Sheet } from '../../ui/sheet';
+import { StateView } from '../../ui/state-view';
+import { Thumb } from '../../ui/thumb';
+
+const STATUS_LABEL: Record<OfferStatus, string> = { PUBLISHED: 'Aktywna', DRAFT: 'Szkic', PAUSED: 'Wstrzymana' };
+
+/** Moje oferty: catalog /offers/mine?status=, /publish, /unpublish, /duplicate, DELETE, PATCH /stock. */
+@Component({
+  selector: 'r-seller-offers-page',
+  imports: [FormsModule, RouterLink, Icon, Thumb, Sheet, StateView, MoneyPipe, PriceFromPipe, CompactPipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    .o { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+    .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  `,
+  template: `
+    <div class="page">
+      <div class="row" style="margin-bottom:12px"><h1 class="t-h1 grow">Oferty</h1><a class="r-btn sm accent" routerLink="/sprzedawca/oferta/nowa"><r-icon name="plus" [size]="20" />Dodaj ofertę</a></div>
+      <div class="r-chips" role="radiogroup" aria-label="Status ofert" style="margin-bottom:8px">
+        @for (s of statuses; track s.label) { <button type="button" class="r-chip" role="radio" [class.on]="status() === s.value" [attr.aria-checked]="status() === s.value" (click)="status.set(s.value)">{{ s.label }}</button> }
+      </div>
+      <r-state [res]="offers" emptyTitle="Brak ofert w tym statusie" emptyIcon="box">
+        @for (o of offers.value()?.items ?? []; track o.id) {
+          <article class="o">
+            <r-thumb [tone]="o.tone" [placeholder]="o.title" ratio="1" radius="var(--radius-md)" />
+            <div>
+              <div class="row"><a class="r-title grow" [routerLink]="['/oferta', o.id]">{{ o.title }}</a><span class="r-status" [class.ok]="o.status === 'PUBLISHED'" [class.warn]="o.status !== 'PUBLISHED'">{{ label(o.status) }}</span></div>
+              <div class="r-meta">{{ o.type === 'SERVICE' ? (o.price | priceFrom) : (o.price | money) }} · {{ o.views | compact }} wyświetleń @if (o.type === 'PRODUCT') { · stan: {{ o.stock ?? 0 }} szt. }</div>
+              <div class="acts">
+                <a class="r-btn sm ghost" [routerLink]="['/sprzedawca/oferta', o.id, 'edycja']"><r-icon name="edit" [size]="16" />Edytuj</a>
+                @if (o.status === 'PUBLISHED') { <button type="button" class="r-btn sm ghost" (click)="unpublish(o)">Wstrzymaj</button> } @else { <button type="button" class="r-btn sm" (click)="publish(o)">Opublikuj</button> }
+                @if (o.type === 'PRODUCT') { <button type="button" class="r-btn sm ghost" (click)="stockFor.set(o); stock = o.stock ?? 0">Stan magazynu</button> }
+                @if (o.type === 'SERVICE') { <a class="r-btn sm ghost" routerLink="/sprzedawca/rezerwacje" [queryParams]="{ usluga: o.id }">Dostępność</a> }
+                <a class="r-btn sm ghost" routerLink="/sprzedawca/statystyki" [queryParams]="{ oferta: o.id }"><r-icon name="chart" [size]="16" />Statystyki</a>
+                <button type="button" class="r-btn sm ghost" (click)="duplicate(o)">Duplikuj</button>
+                <button type="button" class="r-btn sm danger" (click)="remove(o)" [attr.aria-label]="'Usuń ofertę ' + o.title"><r-icon name="trash" [size]="16" /></button>
+              </div>
+            </div>
+          </article>
+        }
+      </r-state>
+    </div>
+    @if (stockFor(); as o) {
+      <r-sheet title="Stan magazynu" (closed)="stockFor.set(null)">
+        <p class="t-cap">{{ o.title }}</p>
+        <label class="r-label" for="stock" style="margin-top:8px">Liczba sztuk</label>
+        <div class="r-input"><input id="stock" name="stock" type="number" min="0" [(ngModel)]="stock" /></div>
+        <button type="button" class="r-btn block" style="margin-top:12px" (click)="saveStock(o)">Zapisz</button>
+      </r-sheet>
+    }
+  `,
+})
+export class SellerOffersPage {
+  private readonly api = inject(Apis);
+  private readonly toast = inject(ToastService);
+  private readonly router = inject(Router);
+  protected readonly statuses: { label: string; value: OfferStatus | null }[] = [{ label: 'Wszystkie', value: null }, { label: 'Aktywne', value: 'PUBLISHED' }, { label: 'Szkice', value: 'DRAFT' }, { label: 'Wstrzymane', value: 'PAUSED' }];
+  protected readonly status = signal<OfferStatus | null>(null);
+  protected readonly stockFor = signal<MyOffer | null>(null);
+  protected stock = 0;
+  protected readonly offers = rxResource({ params: () => ({ status: this.status() }), stream: ({ params }) => this.api.catalog.listMyOffers(params.status ?? undefined) });
+
+  protected label(s: OfferStatus): string {
+    return STATUS_LABEL[s];
+  }
+
+  private done(text: string) {
+    return { next: () => (this.toast.show(text), this.offers.reload()), error: (e: unknown) => this.toast.error(e) };
+  }
+
+  protected publish(o: MyOffer): void {
+    this.api.catalog.publish(o.id).subscribe(this.done('Oferta opublikowana'));
+  }
+
+  protected unpublish(o: MyOffer): void {
+    this.api.catalog.unpublish(o.id).subscribe(this.done('Oferta wstrzymana'));
+  }
+
+  protected duplicate(o: MyOffer): void {
+    this.api.catalog.duplicate(o.id).subscribe({ next: (copy) => void this.router.navigate(['/sprzedawca/oferta', copy.id, 'edycja']), error: (e) => this.toast.error(e) });
+  }
+
+  protected remove(o: MyOffer): void {
+    if (!confirm(`Usunąć ofertę „${o.title}”?`)) return;
+    this.api.catalog.deleteOffer(o.id).subscribe(this.done('Oferta usunięta'));
+  }
+
+  protected saveStock(o: MyOffer): void {
+    this.api.catalog.updateStock(o.id, Number(this.stock)).subscribe({ next: () => (this.stockFor.set(null), this.toast.show('Stan zapisany'), this.offers.reload()), error: (e) => this.toast.error(e) });
+  }
+}

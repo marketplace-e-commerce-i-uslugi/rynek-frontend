@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="pl" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <title>Rynek</title>
+  <base href="/">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Rynek — wideo-pierwszy marketplace produktów i usług. Zobacz, zanim kupisz.">
+  <link rel="icon" type="image/x-icon" href="favicon.ico">
+  <script>
+    // Motyw przed startem aplikacji, żeby uniknąć mignięcia (ThemeService przejmuje dalej).
+    try {
+      var t = localStorage.getItem('rynek.theme');
+      if (!t) t = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      document.documentElement.dataset.theme = t;
+    } catch (e) {}
+  </script>
+</head>
+<body>
+  <app-root></app-root>
+</body>
+</html>

@@ -1,0 +1,130 @@
+import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { switchMap } from 'rxjs';
+import { Apis } from '../../core/api/apis';
+import type { Order, OrderStatus } from '../../core/api/models';
+import { DateTimePipe, MoneyPipe, ShortDatePipe } from '../../core/format/format.pipes';
+import { ToastService } from '../../core/toast.service';
+import { Icon } from '../../ui/icon';
+import { Sheet } from '../../ui/sheet';
+import { StateView } from '../../ui/state-view';
+import { statusClass } from '../profile/status';
+
+/**
+ * Zamówienia sprzedawcy: order /seller/orders?status=, /ship, /status, /orders/{id}/timeline;
+ * shipping: POST /shipments (etykieta), GET /label, /tracking; payment: POST /payments/{id}/refund.
+ * Statusy: Do wysłania → W drodze → Zrealizowane.
+ */
+@Component({
+  selector: 'r-seller-orders-page',
+  imports: [FormsModule, Icon, Sheet, StateView, MoneyPipe, ShortDatePipe, DateTimePipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  styles: `
+    .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .tl { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+  `,
+  template: `
+    <div class="page">
+      <h1 class="t-h1" style="margin-bottom:12px">Zamówienia</h1>
+      <div class="r-chips" role="radiogroup" aria-label="Status" style="margin-bottom:12px">
+        @for (s of statuses; track s.label) { <button type="button" class="r-chip" role="radio" [class.on]="status() === s.value" [attr.aria-checked]="status() === s.value" (click)="status.set(s.value)">{{ s.label }}</button> }
+      </div>
+      <r-state [res]="orders" emptyTitle="Brak zamówień" emptyIcon="box">
+        @for (o of orders.value()?.items ?? []; track o.id) {
+          <article class="r-card" style="margin-bottom:10px">
+            <div class="row"><b class="grow">{{ o.number }} · {{ o.buyerName }}</b><span [class]="'r-status ' + cls(o.status)">{{ o.status }}</span></div>
+            <div class="t-cap">{{ o.createdAt | shortDate }} · {{ o.total | money }}</div>
+            @for (l of o.lines; track l.offerId) { <div>{{ l.title }} × {{ l.quantity }}</div> }
+            <div class="acts">
+              @if (o.status === 'Do wysłania') {
+                <button type="button" class="r-btn sm" (click)="shipFor.set(o)"><r-icon name="truck" [size]="16" />Oznacz jako wysłane</button>
+              }
+              @if (o.status === 'W drodze') { <button type="button" class="r-btn sm" (click)="setStatus(o, 'Zrealizowane')">Oznacz jako zrealizowane</button> }
+              @if (o.shipmentId) {
+                <button type="button" class="r-btn sm ghost" (click)="label(o.shipmentId)">Pobierz etykietę</button>
+                <button type="button" class="r-btn sm ghost" (click)="track.set(track() === o.shipmentId ? null : o.shipmentId)">Śledzenie</button>
+              }
+              @if (o.status !== 'Anulowane') { <button type="button" class="r-btn sm danger" (click)="refund(o)">Zwróć środki</button> }
+            </div>
+            @if (track() && track() === o.shipmentId) {
+              <ol class="tl">@for (e of tracking.value() ?? []; track e.at) { <li class="t-cap"><b style="color:var(--ink)">{{ e.status }}</b> · {{ e.at | dateTime }}@if (e.location) { · {{ e.location }} }</li> }</ol>
+            }
+          </article>
+        }
+      </r-state>
+    </div>
+    @if (shipFor(); as o) {
+      <r-sheet title="Wysyłka zamówienia" (closed)="shipFor.set(null)">
+        <p class="t-cap">{{ o.number }} · {{ o.buyerName }}</p>
+        <fieldset style="border:0;margin:12px 0 0;padding:0">
+          <legend class="t-over" style="margin-bottom:6px">Przewoźnik</legend>
+          @for (c of carriers; track c) {
+            <label class="r-check-row"><input type="radio" class="sr-only" name="carrier" [checked]="carrier() === c" (change)="carrier.set(c)" /><span class="r-rd" [class.on]="carrier() === c" aria-hidden="true"></span>{{ c }}</label>
+          }
+        </fieldset>
+        <button type="button" class="r-btn secondary block" style="margin-top:8px" (click)="createLabel(o)">Utwórz przesyłkę i etykietę</button>
+        <label class="r-label" for="trk" style="margin-top:12px">Numer przesyłki</label>
+        <div class="r-input"><input id="trk" name="trk" [(ngModel)]="trackingNumber" /></div>
+        <button type="button" class="r-btn block" style="margin-top:12px" [disabled]="!trackingNumber.trim()" (click)="ship(o)">Oznacz jako wysłane</button>
+      </r-sheet>
+    }
+  `,
+})
+export class SellerOrdersPage {
+  private readonly api = inject(Apis);
+  private readonly toast = inject(ToastService);
+  protected readonly statuses: { label: string; value: OrderStatus | null }[] = [{ label: 'Wszystkie', value: null }, { label: 'Do wysłania', value: 'Do wysłania' }, { label: 'W drodze', value: 'W drodze' }, { label: 'Zrealizowane', value: 'Zrealizowane' }];
+  protected readonly carriers = ['InPost', 'DPD', 'DHL', 'Poczta Polska'];
+  protected readonly status = signal<OrderStatus | null>(null);
+  protected readonly shipFor = signal<Order | null>(null);
+  protected readonly carrier = signal('InPost');
+  protected readonly track = signal<string | null>(null);
+  protected trackingNumber = '';
+  protected readonly cls = statusClass;
+
+  protected readonly orders = rxResource({ params: () => ({ status: this.status() }), stream: ({ params }) => this.api.order.listSellerOrders(params.status) });
+  protected readonly tracking = rxResource({ params: () => this.track() ?? undefined, stream: ({ params }) => this.api.shipping.getTracking(params) });
+
+  protected createLabel(o: Order): void {
+    this.api.shipping
+      .createShipment(o.id, this.carrier())
+      .pipe(switchMap((s) => ((this.trackingNumber = s.trackingNumber), this.api.shipping.getLabel(s.id))))
+      .subscribe({ next: (res) => this.download(res.body, `etykieta-${o.number.replace('#', '')}`), error: (e) => this.toast.error(e) });
+  }
+
+  protected ship(o: Order): void {
+    this.api.order.markShipped(o.id, this.trackingNumber.trim()).subscribe({
+      next: () => {
+        this.shipFor.set(null);
+        this.trackingNumber = '';
+        this.toast.show(`${o.number}: w drodze`);
+        this.orders.reload();
+      },
+      error: (e) => this.toast.error(e),
+    });
+  }
+
+  protected setStatus(o: Order, status: OrderStatus): void {
+    this.api.order.changeStatus(o.id, status).subscribe({ next: () => (this.toast.show(`${o.number}: ${status}`), this.orders.reload()), error: (e) => this.toast.error(e) });
+  }
+
+  protected label(shipmentId: string): void {
+    this.api.shipping.getLabel(shipmentId).subscribe({ next: (res) => this.download(res.body, `etykieta-${shipmentId}`), error: (e) => this.toast.error(e) });
+  }
+
+  protected refund(o: Order): void {
+    if (!confirm(`Zwrócić kupującemu ${o.total.amount / 100} zł za ${o.number}?`)) return;
+    this.api.payment.refund(o.paymentId ?? `pay-${o.id}`, o.total).subscribe({ next: () => this.toast.show('Zlecono zwrot środków'), error: (e) => this.toast.error(e) });
+  }
+
+  private download(blob: Blob | null, name: string): void {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+}
