@@ -34,7 +34,7 @@ export function describeError(error: unknown): ApiErrorView {
     case 404:
       return { title: 'Nie znaleźliśmy tego', detail: problem?.detail ?? 'Zasób nie istnieje lub został usunięty.', notImplemented: false, status };
     case 409:
-      return { title: 'Konflikt', detail: problem?.detail ?? 'Dane zmieniły się w międzyczasie. Odśwież stronę.', notImplemented: false, status };
+      return { title: 'Nie udało się zapisać', detail: problem?.detail ?? 'Dane zmieniły się w międzyczasie. Odśwież stronę.', notImplemented: false, status };
     default:
       return { title: 'Coś poszło nie tak', detail: problem?.detail ?? `Błąd serwera (${status}).`, notImplemented: false, status };
   }

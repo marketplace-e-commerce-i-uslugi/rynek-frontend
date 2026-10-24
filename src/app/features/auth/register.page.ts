@@ -65,7 +65,8 @@ export class RegisterPage {
       error: (e) => {
         this.busy.set(false);
         const v = describeError(e);
-        this.error.set(`${v.title}. ${v.detail}`);
+        // 409 = zajęty e-mail: sama treść z serwera, bez tytułu „Nie udało się zapisać” (to nie formularz ustawień).
+        this.error.set(v.status === 409 ? v.detail : `${v.title}. ${v.detail}`);
       },
     });
   }

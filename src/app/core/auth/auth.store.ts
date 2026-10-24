@@ -78,6 +78,17 @@ export class AuthStore {
     writeTokens(tokens);
   }
 
+  /**
+   * Tokeny, które inna karta zapisała w localStorage (np. odświeżyła sesję chwilę wcześniej), jeśli różnią się
+   * od tych w pamięci tej karty. Przejęte zastępują tokeny w pamięci.
+   */
+  adoptTokensFromOtherTab(): AuthTokens | null {
+    const stored = readTokens();
+    if (!stored || stored.refreshToken === this.refreshTokenValue()) return null;
+    this._tokens.set(stored);
+    return stored;
+  }
+
   /** Czyści sesję lokalnie (np. po nieudanym odświeżeniu tokenu). */
   clear(): void {
     this._tokens.set(null);
