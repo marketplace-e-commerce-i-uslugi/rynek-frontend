@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import { MoneyPipe, ShortDatePipe } from '../../core/format/format.pipes';
 import { ToastService } from '../../core/toast.service';
@@ -40,8 +40,8 @@ import { StateView } from '../../ui/state-view';
 export class SellerPayoutsPage {
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
-  protected readonly balance = rxResource({ stream: () => this.api.payment.getBalance() });
-  protected readonly payouts = rxResource({ stream: () => this.api.payment.listPayouts() });
+  protected readonly balance = apiResource({ stream: () => this.api.payment.getBalance() });
+  protected readonly payouts = apiResource({ stream: () => this.api.payment.listPayouts() });
   protected holder = '';
   protected iban = '';
 

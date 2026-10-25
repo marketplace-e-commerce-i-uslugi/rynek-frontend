@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Availability, Booking, BookingStatus } from '../../core/api/models';
 import { DateTimePipe, MoneyPipe } from '../../core/format/format.pipes';
@@ -106,10 +106,10 @@ export class SellerBookingsPage {
   protected proposeAt = '';
   protected readonly cls = statusClass;
 
-  protected readonly bookings = rxResource({ params: () => ({ status: this.status() }), stream: ({ params }) => this.api.booking.listSellerBookings(params.status) });
-  private readonly myOffers = rxResource({ stream: () => this.api.catalog.listMyOffers() });
+  protected readonly bookings = apiResource({ params: () => ({ status: this.status() }), stream: ({ params }) => this.api.booking.listSellerBookings(params.status) });
+  private readonly myOffers = apiResource({ stream: () => this.api.catalog.listMyOffers() });
   protected readonly services = computed(() => (this.myOffers.value()?.items ?? []).filter((o) => o.type === 'SERVICE'));
-  protected readonly availability = rxResource({ params: () => (this.tab() === 'availability' ? this.serviceId() ?? undefined : undefined), stream: ({ params }) => this.api.booking.getAvailability(params) });
+  protected readonly availability = apiResource({ params: () => (this.tab() === 'availability' ? this.serviceId() ?? undefined : undefined), stream: ({ params }) => this.api.booking.getAvailability(params) });
 
   constructor() {
     effect(() => {

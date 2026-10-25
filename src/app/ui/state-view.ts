@@ -4,7 +4,7 @@ import { describeError } from '../core/http/api-error';
 import { Icon, IconName } from './icon';
 
 /**
- * Stany ekranu dla danych z API (rxResource): ładowanie (szkielet), błąd z opisem RFC 7807 i „Spróbuj ponownie”,
+ * Stany ekranu dla danych z API (apiResource): ładowanie (szkielet), błąd z opisem RFC 7807 i „Spróbuj ponownie”,
  * „Funkcja jeszcze niedostępna” (501 w trybie live) oraz pusty wynik. Treść (ng-content) tylko gdy są dane.
  */
 @Component({

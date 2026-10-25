@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { Router } from '@angular/router';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { AppNotification } from '../../core/api/models';
 import { RelativeDayPipe } from '../../core/format/format.pipes';
@@ -39,7 +39,7 @@ export class NotificationsPage {
   private readonly router = inject(Router);
   private readonly toast = inject(ToastService);
   private readonly counts = inject(SessionCounts);
-  protected readonly list = rxResource({ stream: () => this.api.notification.listNotifications() });
+  protected readonly list = apiResource({ stream: () => this.api.notification.listNotifications() });
 
   protected open(n: AppNotification): void {
     const go = (): void => {

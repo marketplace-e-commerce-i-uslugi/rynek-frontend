@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { MyOffer, OfferStatus } from '../../core/api/models';
 import { CompactPipe, MoneyPipe, PriceFromPipe } from '../../core/format/format.pipes';
@@ -67,7 +67,7 @@ export class SellerOffersPage {
   protected readonly status = signal<OfferStatus | null>(null);
   protected readonly stockFor = signal<MyOffer | null>(null);
   protected stock = 0;
-  protected readonly offers = rxResource({ params: () => ({ status: this.status() }), stream: ({ params }) => this.api.catalog.listMyOffers(params.status ?? undefined) });
+  protected readonly offers = apiResource({ params: () => ({ status: this.status() }), stream: ({ params }) => this.api.catalog.listMyOffers(params.status ?? undefined) });
 
   protected label(s: OfferStatus): string {
     return STATUS_LABEL[s];

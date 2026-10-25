@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import { CartStore } from '../../core/stores/cart.store';
 import { ToastService } from '../../core/toast.service';
@@ -38,9 +38,9 @@ export class SavedPage {
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
   protected readonly cart = inject(CartStore);
-  protected readonly saved = rxResource({ stream: () => this.api.identity.listSavedOffers() });
+  protected readonly saved = apiResource({ stream: () => this.api.identity.listSavedOffers() });
   private readonly ids = computed(() => (this.saved.value()?.items ?? []).map((o) => o.id));
-  private readonly batch = rxResource({ params: () => (this.ids().length ? this.ids() : undefined), stream: ({ params }) => this.api.catalog.getOffersBatch(params) });
+  private readonly batch = apiResource({ params: () => (this.ids().length ? this.ids() : undefined), stream: ({ params }) => this.api.catalog.getOffersBatch(params) });
   /** Ceny i dostępność z catalog-service mają pierwszeństwo przed kopią zapisaną w identity. */
   protected readonly fresh = computed(() => {
     const byId = new Map((this.batch.value() ?? []).map((o) => [o.id, o]));

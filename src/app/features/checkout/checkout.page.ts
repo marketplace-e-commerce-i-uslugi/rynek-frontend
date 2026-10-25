@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { switchMap } from 'rxjs';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { AddressInput, Order, Payment, PaymentMethodId } from '../../core/api/models';
 import { formatMoney, pln } from '../../core/format/format';
@@ -123,11 +123,11 @@ export class CheckoutPage {
   private orders: Order[] = [];
   protected draft: AddressInput = { fullName: '', phone: '', street: '', postalCode: '', city: '' };
 
-  protected readonly addresses = rxResource({ stream: () => this.api.identity.listAddresses() });
-  protected readonly offer = rxResource({ params: () => this.offerId(), stream: ({ params }) => this.api.catalog.getOffer(params) });
-  protected readonly methods = rxResource({ params: () => this.offerId(), stream: ({ params }) => this.api.shipping.listShippingMethods([params]) });
-  protected readonly cartRes = rxResource({ params: () => (this.offerId() ? undefined : true), stream: () => this.api.cart.getCart() });
-  private readonly preview = rxResource({ params: () => (this.offerId() ? undefined : true), stream: () => this.api.cart.previewCheckout() });
+  protected readonly addresses = apiResource({ stream: () => this.api.identity.listAddresses() });
+  protected readonly offer = apiResource({ params: () => this.offerId(), stream: ({ params }) => this.api.catalog.getOffer(params) });
+  protected readonly methods = apiResource({ params: () => this.offerId(), stream: ({ params }) => this.api.shipping.listShippingMethods([params]) });
+  protected readonly cartRes = apiResource({ params: () => (this.offerId() ? undefined : true), stream: () => this.api.cart.getCart() });
+  private readonly preview = apiResource({ params: () => (this.offerId() ? undefined : true), stream: () => this.api.cart.previewCheckout() });
 
   protected readonly itemsTotal = computed(() =>
     this.offerId() ? pln((this.offer.value()?.price.amount ?? 0) * this.qty()) : this.preview.value()?.itemsTotal ?? pln(0),

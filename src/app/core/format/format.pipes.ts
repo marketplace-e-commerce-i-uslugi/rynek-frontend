@@ -2,7 +2,7 @@ import { Pipe, PipeTransform } from '@angular/core';
 import type { Money } from '../api/models';
 import {
   formatChange, formatCompact, formatDateTime, formatDuration, formatMoney, formatNumber, formatPriceFrom,
-  formatRating, formatRelativeDay, formatShortDate, formatTime, initials,
+  formatRating, formatRelativeDay, formatShortDate, formatTime, initials, pluralPl,
 } from './format';
 
 @Pipe({ name: 'money' })
@@ -89,7 +89,15 @@ export class InitialsPipe implements PipeTransform {
   }
 }
 
+/** {{ n | plural: 'oferta' : 'oferty' : 'ofert' }} — sama forma rzeczownika, liczbę formatuje się osobno. */
+@Pipe({ name: 'plural' })
+export class PluralPipe implements PipeTransform {
+  transform(count: number | null | undefined, one: string, few: string, many: string): string {
+    return pluralPl(count, one, few, many);
+  }
+}
+
 export const FORMAT_PIPES = [
   MoneyPipe, PriceFromPipe, CompactPipe, NumberPipe, RatingPipe, ShortDatePipe, TimePipe, DateTimePipe,
-  RelativeDayPipe, DurationPipe, ChangePipe, InitialsPipe,
+  RelativeDayPipe, DurationPipe, ChangePipe, InitialsPipe, PluralPipe,
 ] as const;

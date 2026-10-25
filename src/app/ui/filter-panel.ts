@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, effect, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import type { Category, FacetValue, OfferCondition, OfferType, SearchFilters } from '../core/api/models';
+import { NumberPipe, PluralPipe } from '../core/format/format.pipes';
 import { Icon } from './icon';
 
 const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszkodzony'];
@@ -11,7 +12,7 @@ const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszko
  */
 @Component({
   selector: 'r-filter-panel',
-  imports: [FormsModule, Icon],
+  imports: [FormsModule, Icon, NumberPipe, PluralPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { style: 'display:block' },
   styles: `
@@ -104,7 +105,7 @@ const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszko
     </div>
 
     <button type="button" class="r-btn block" style="margin-top:12px" (click)="apply.emit(draft())">
-      Pokaż {{ total() ?? '' }} {{ total() === 1 ? 'wynik' : 'wyników' }}
+      @if (total() != null) { Pokaż {{ total() | num }} {{ total() | plural: 'wynik' : 'wyniki' : 'wyników' }} } @else { Pokaż wyniki }
     </button>
   `,
 })

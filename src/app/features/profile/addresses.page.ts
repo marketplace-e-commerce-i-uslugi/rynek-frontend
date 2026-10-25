@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Address, AddressInput } from '../../core/api/models';
 import { ToastService } from '../../core/toast.service';
@@ -55,7 +55,7 @@ const EMPTY: AddressInput = { label: '', fullName: '', phone: '', street: '', po
 export class AddressesPage {
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
-  protected readonly addresses = rxResource({ stream: () => this.api.identity.listAddresses() });
+  protected readonly addresses = apiResource({ stream: () => this.api.identity.listAddresses() });
   protected readonly editing = signal(false);
   protected editId: string | null = null;
   protected draft: AddressInput = { ...EMPTY };

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { switchMap } from 'rxjs';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Order, OrderStatus } from '../../core/api/models';
 import { DateTimePipe, MoneyPipe, ShortDatePipe } from '../../core/format/format.pipes';
@@ -83,8 +83,8 @@ export class SellerOrdersPage {
   protected trackingNumber = '';
   protected readonly cls = statusClass;
 
-  protected readonly orders = rxResource({ params: () => ({ status: this.status() }), stream: ({ params }) => this.api.order.listSellerOrders(params.status) });
-  protected readonly tracking = rxResource({ params: () => this.track() ?? undefined, stream: ({ params }) => this.api.shipping.getTracking(params) });
+  protected readonly orders = apiResource({ params: () => ({ status: this.status() }), stream: ({ params }) => this.api.order.listSellerOrders(params.status) });
+  protected readonly tracking = apiResource({ params: () => this.track() ?? undefined, stream: ({ params }) => this.api.shipping.getTracking(params) });
 
   protected createLabel(o: Order): void {
     this.api.shipping

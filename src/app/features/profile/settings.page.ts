@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { NotificationSettings, Role } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
@@ -115,7 +115,7 @@ export class SettingsPage {
   protected code = '';
   protected location = '';
 
-  private readonly settings = rxResource({ stream: () => this.api.notification.getSettings() });
+  private readonly settings = apiResource({ stream: () => this.api.notification.getSettings() });
 
   constructor() {
     effect(() => {

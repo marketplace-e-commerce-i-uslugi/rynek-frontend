@@ -1,6 +1,6 @@
 import {
   formatChange, formatCompact, formatDuration, formatMoney, formatNumber, formatPriceFrom, formatRating,
-  formatRelativeDay, formatShortDate, formatTime, initials, NBSP, parseZloty, pln,
+  formatRelativeDay, formatShortDate, formatTime, initials, NBSP, parseZloty, pln, pluralPl,
 } from './format';
 
 /** Formaty z rynek-docs/design-system/README.md („Treść i język”). */
@@ -51,5 +51,10 @@ describe('format', () => {
     expect(parseZloty('1 150,00 zł')).toBe(115000);
     expect(parseZloty('389,5')).toBe(38950);
     expect(parseZloty('')).toBeNull();
+  });
+
+  it('odmiana po liczbie „1 oferta, 3 oferty, 5 ofert, 12 ofert, 22 oferty”', () => {
+    const offers = (n: number) => pluralPl(n, 'oferta', 'oferty', 'ofert');
+    expect([0, 1, 3, 5, 12, 22, 104, 1002].map(offers)).toEqual(['ofert', 'oferta', 'oferty', 'ofert', 'ofert', 'oferty', 'oferty', 'ofert']);
   });
 });

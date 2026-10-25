@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { debounceTime, distinctUntilChanged, of, Subject, switchMap } from 'rxjs';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Role } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
@@ -102,7 +102,7 @@ export class OnboardingPage {
   protected readonly showSugg = signal(true);
   protected readonly locQuery = new Subject<string>();
 
-  private readonly categories = rxResource({ stream: () => this.api.catalog.listCategories() });
+  private readonly categories = apiResource({ stream: () => this.api.catalog.listCategories() });
   protected readonly categoryNames = computed(() => (this.categories.value() ?? []).map((c) => c.name));
   protected readonly locations = toSignal(
     this.locQuery.pipe(debounceTime(250), distinctUntilChanged(), switchMap((q) => (q.length >= 2 ? this.api.search.searchLocations(q) : of([])))),

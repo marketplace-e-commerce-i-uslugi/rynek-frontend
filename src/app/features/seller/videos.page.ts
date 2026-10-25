@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { TiktokPost } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
@@ -91,9 +91,9 @@ export class SellerVideosPage {
   private readonly toast = inject(ToastService);
   protected readonly post = signal<TiktokPost | null>(null);
 
-  protected readonly connection = rxResource({ stream: () => this.api.tiktok.getConnection() });
-  protected readonly tiktokVideos = rxResource({ params: () => (this.connection.value()?.connected ? true : undefined), stream: () => this.api.tiktok.listMyVideos() });
-  protected readonly channelVideos = rxResource({ params: () => this.auth.user()?.channelId ?? undefined, stream: ({ params }) => this.api.tiktok.getVideos(params) });
+  protected readonly connection = apiResource({ stream: () => this.api.tiktok.getConnection() });
+  protected readonly tiktokVideos = apiResource({ params: () => (this.connection.value()?.connected ? true : undefined), stream: () => this.api.tiktok.listMyVideos() });
+  protected readonly channelVideos = apiResource({ params: () => this.auth.user()?.channelId ?? undefined, stream: ({ params }) => this.api.tiktok.getVideos(params) });
   protected readonly postLabel = computed(() => ({ PROCESSING: 'w trakcie', PUBLISHED: 'opublikowano', FAILED: 'nie udało się', PRIVATE_ONLY: 'opublikowano jako prywatny' })[this.post()?.status ?? 'PROCESSING']);
 
   protected connect(): void {

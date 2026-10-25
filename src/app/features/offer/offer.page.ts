@@ -1,13 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Question } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
 import { EmbedUrlPipe } from '../../core/format/embed-url.pipe';
 import { formatMoney } from '../../core/format/format';
-import { CompactPipe, ShortDatePipe } from '../../core/format/format.pipes';
+import { CompactPipe, PluralPipe, ShortDatePipe } from '../../core/format/format.pipes';
 import { CartStore } from '../../core/stores/cart.store';
 import { ToastService } from '../../core/toast.service';
 import { Avatar } from '../../ui/avatar';
@@ -29,7 +29,7 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
  */
 @Component({
   selector: 'r-offer-page',
-  imports: [FormsModule, RouterLink, Icon, Avatar, Thumb, OfferTile, Rating, StateView, BookingCalendar, Sheet, CompactPipe, ShortDatePipe, EmbedUrlPipe],
+  imports: [FormsModule, RouterLink, Icon, Avatar, Thumb, OfferTile, Rating, StateView, BookingCalendar, Sheet, CompactPipe, PluralPipe, ShortDatePipe, EmbedUrlPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .media { margin: 0 -16px; position: relative; }
@@ -98,7 +98,7 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
                 <div class="grow">
                   <a [routerLink]="['/kanal', o.channel.handle]"><b>{{ o.channel.name }}</b></a>
                   @if (o.channel.verified) { <r-icon name="shield" [size]="14" tone="brandc" /><span class="sr-only">(zweryfikowany)</span> }
-                  <div class="r-meta"><r-rating [rating]="o.rating" /> · {{ (channel.value()?.followersCount ?? 0) | compact }} obserwujących</div>
+                  <div class="r-meta"><r-rating [rating]="o.rating" /> · {{ (channel.value()?.followersCount ?? 0) | compact }} {{ channel.value()?.followersCount | plural: 'obserwujący' : 'obserwujących' : 'obserwujących' }}</div>
                 </div>
                 @if (!isOwn()) {
                   <button type="button" class="r-btn sm" [class.secondary]="channel.value()?.following" (click)="toggleFollow()">{{ channel.value()?.following ? 'Obserwujesz' : 'Obserwuj' }}</button>
@@ -291,20 +291,20 @@ export class OfferPage {
   protected editText = '';
   protected answerText = '';
 
-  protected readonly offerRes = rxResource({ params: () => this.id(), stream: ({ params }) => this.api.catalog.getOffer(params) });
+  protected readonly offerRes = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.catalog.getOffer(params) });
   private readonly offer = computed(() => this.offerRes.value());
-  protected readonly video = rxResource({ params: () => this.offer()?.videoId ?? undefined, stream: ({ params }) => this.api.tiktok.getVideo(params) });
-  protected readonly channel = rxResource({ params: () => this.offer()?.channel.id, stream: ({ params }) => this.api.channel.getChannel(params) });
-  protected readonly about = rxResource({ params: () => this.offer()?.channel.id, stream: ({ params }) => this.api.channel.getAbout(params) });
-  protected readonly questions = rxResource({ params: () => ({ id: this.id(), sort: this.qSort() }), stream: ({ params }) => this.api.engagement.listQuestions(params.id, params.sort) });
-  protected readonly reviews = rxResource({ params: () => (this.tab() === 'opinie' ? this.offer()?.channel.id : undefined), stream: ({ params }) => this.api.engagement.listReviews(params) });
-  protected readonly ratingSummary = rxResource({ params: () => (this.tab() === 'opinie' ? this.offer()?.channel.id : undefined), stream: ({ params }) => this.api.engagement.getRatingSummary(params) });
-  protected readonly related = rxResource({ params: () => this.id(), stream: ({ params }) => this.api.feed.getRelatedOffers(params) });
-  protected readonly shipping = rxResource({
+  protected readonly video = apiResource({ params: () => this.offer()?.videoId ?? undefined, stream: ({ params }) => this.api.tiktok.getVideo(params) });
+  protected readonly channel = apiResource({ params: () => this.offer()?.channel.id, stream: ({ params }) => this.api.channel.getChannel(params) });
+  protected readonly about = apiResource({ params: () => this.offer()?.channel.id, stream: ({ params }) => this.api.channel.getAbout(params) });
+  protected readonly questions = apiResource({ params: () => ({ id: this.id(), sort: this.qSort() }), stream: ({ params }) => this.api.engagement.listQuestions(params.id, params.sort) });
+  protected readonly reviews = apiResource({ params: () => (this.tab() === 'opinie' ? this.offer()?.channel.id : undefined), stream: ({ params }) => this.api.engagement.listReviews(params) });
+  protected readonly ratingSummary = apiResource({ params: () => (this.tab() === 'opinie' ? this.offer()?.channel.id : undefined), stream: ({ params }) => this.api.engagement.getRatingSummary(params) });
+  protected readonly related = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.feed.getRelatedOffers(params) });
+  protected readonly shipping = apiResource({
     params: () => (this.offer()?.type === 'PRODUCT' ? this.id() : undefined),
     stream: ({ params }) => this.api.shipping.listShippingMethods([params]),
   });
-  protected readonly slots = rxResource({
+  protected readonly slots = apiResource({
     params: () => (this.offer()?.type === 'SERVICE' ? { id: this.id(), month: this.month() } : undefined),
     stream: ({ params }) => {
       const from = params.month;
@@ -312,7 +312,7 @@ export class OfferPage {
       return this.api.booking.listFreeSlots(params.id, from.toISOString(), to.toISOString());
     },
   });
-  private readonly savedList = rxResource({ params: () => this.auth.isLoggedIn() || undefined, stream: () => this.api.identity.listSavedOffers() });
+  private readonly savedList = apiResource({ params: () => this.auth.isLoggedIn() || undefined, stream: () => this.api.identity.listSavedOffers() });
 
   protected readonly price = computed(() => (this.offer() ? offerPrice(this.offer()!) : ''));
   protected readonly isOwn = computed(() => !!this.offer() && this.offer()!.channel.id === this.auth.user()?.channelId);

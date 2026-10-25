@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { of, switchMap } from 'rxjs';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Booking, Payment, PaymentMethodId } from '../../core/api/models';
 import { formatMoney, pln } from '../../core/format/format';
@@ -86,9 +86,9 @@ export class BookingCheckoutPage {
   protected address = '';
   protected notes = '';
 
-  protected readonly offer = rxResource({ params: () => this.offerId(), stream: ({ params }) => this.api.catalog.getOffer(params) });
-  private readonly addresses = rxResource({ stream: () => this.api.identity.listAddresses() });
-  protected readonly slots = rxResource({
+  protected readonly offer = apiResource({ params: () => this.offerId(), stream: ({ params }) => this.api.catalog.getOffer(params) });
+  private readonly addresses = apiResource({ stream: () => this.api.identity.listAddresses() });
+  protected readonly slots = apiResource({
     params: () => ({ id: this.offerId(), month: this.month() }),
     stream: ({ params }) => this.api.booking.listFreeSlots(params.id, params.month.toISOString(), new Date(params.month.getFullYear(), params.month.getMonth() + 1, 0, 23, 59).toISOString()),
   });

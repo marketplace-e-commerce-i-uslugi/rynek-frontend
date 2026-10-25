@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Payment, PaymentMethodId } from '../../core/api/models';
 import { ToastService } from '../../core/toast.service';
@@ -52,7 +52,7 @@ export class PaymentStep {
 
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
-  protected readonly methods = rxResource({ stream: () => this.api.payment.listPaymentMethods() });
+  protected readonly methods = apiResource({ stream: () => this.api.payment.listPaymentMethods() });
   protected readonly method = signal<PaymentMethodId>('BLIK');
   protected readonly busy = signal(false);
   protected code = '';

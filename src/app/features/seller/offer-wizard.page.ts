@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { forkJoin, Observable, of, switchMap, tap } from 'rxjs';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Media, Offer, OfferCard, OfferCondition, OfferType, Video } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
@@ -251,14 +251,14 @@ export class OfferWizardPage {
   protected depositPercent = 20;
   protected params: Record<string, string> = {};
 
-  protected readonly categories = rxResource({ stream: () => this.api.catalog.listCategories() });
-  protected readonly attributes = rxResource({ params: () => this.categoryId() || undefined, stream: ({ params }) => this.api.catalog.getAttributes(params) });
-  protected readonly connection = rxResource({ stream: () => this.api.tiktok.getConnection() });
-  protected readonly tiktokVideos = rxResource({ params: () => (this.videoPath() === 'tiktok' && this.connection.value()?.connected ? true : undefined), stream: () => this.api.tiktok.listMyVideos() });
-  protected readonly quality = rxResource({ params: () => (this.step() === 3 ? this.draftId() ?? undefined : undefined), stream: ({ params }) => this.api.catalog.getQualityScore(params) });
-  private readonly existing = rxResource({ params: () => this.id(), stream: ({ params }) => this.api.catalog.getOffer(params) });
-  private readonly existingVideo = rxResource({ params: () => this.id(), stream: ({ params }) => this.api.tiktok.getVideoForOffer(params) });
-  private readonly channel = rxResource({ params: () => this.auth.user()?.channelId ?? undefined, stream: ({ params }) => this.api.channel.getChannel(params) });
+  protected readonly categories = apiResource({ stream: () => this.api.catalog.listCategories() });
+  protected readonly attributes = apiResource({ params: () => this.categoryId() || undefined, stream: ({ params }) => this.api.catalog.getAttributes(params) });
+  protected readonly connection = apiResource({ stream: () => this.api.tiktok.getConnection() });
+  protected readonly tiktokVideos = apiResource({ params: () => (this.videoPath() === 'tiktok' && this.connection.value()?.connected ? true : undefined), stream: () => this.api.tiktok.listMyVideos() });
+  protected readonly quality = apiResource({ params: () => (this.step() === 3 ? this.draftId() ?? undefined : undefined), stream: ({ params }) => this.api.catalog.getQualityScore(params) });
+  private readonly existing = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.catalog.getOffer(params) });
+  private readonly existingVideo = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.tiktok.getVideoForOffer(params) });
+  private readonly channel = apiResource({ params: () => this.auth.user()?.channelId ?? undefined, stream: ({ params }) => this.api.channel.getChannel(params) });
 
   /** Ustawiane przy próbie publikacji filmu bez napisów. */
   protected readonly captionsMissing = signal(false);

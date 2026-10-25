@@ -109,6 +109,17 @@ export function formatChange(percent: number): string {
   return '— 0%';
 }
 
+/**
+ * Forma rzeczownika po liczbie: 1 oferta, 2–4 oferty (oprócz 12–14), pozostałe ofert. Liczby od 1000 wzwyż
+ * wyświetla się skrótem („12,4 tys.”), po którym zawsze idzie dopełniacz, więc dostają formę „many”.
+ */
+export function pluralPl(count: number | null | undefined, one: string, few: string, many: string): string {
+  const n = Math.abs(Math.trunc(count ?? 0));
+  if (n === 1) return one;
+  if (n < 1000 && n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14)) return few;
+  return many;
+}
+
 /** Inicjały do awatara: „Elektro-Market” → „EM”, „Marek K.” → „MK”. */
 export function initials(name: string | null | undefined): string {
   if (!name) return '?';

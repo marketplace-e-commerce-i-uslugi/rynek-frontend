@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import { SessionCounts } from '../../core/stores/session-counts';
 import { ToastService } from '../../core/toast.service';
@@ -46,8 +46,8 @@ export class FollowingPage {
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
   private readonly counts = inject(SessionCounts);
-  protected readonly channels = rxResource({ stream: () => this.api.channel.listFollowedChannels() });
-  protected readonly feed = rxResource({ stream: () => this.api.feed.getFollowingFeed() });
+  protected readonly channels = apiResource({ stream: () => this.api.channel.listFollowedChannels() });
+  protected readonly feed = apiResource({ stream: () => this.api.feed.getFollowingFeed() });
   protected readonly items = computed(() => this.feed.value()?.items ?? []);
 
   protected bell(channelId: string, on: boolean): void {

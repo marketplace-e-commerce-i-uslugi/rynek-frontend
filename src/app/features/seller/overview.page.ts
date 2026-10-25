@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { AnalyticsRange, Kpi } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
@@ -98,12 +98,12 @@ export class SellerOverviewPage {
   protected readonly range = signal<AnalyticsRange>('30d');
   protected readonly cls = statusClass;
 
-  protected readonly overview = rxResource({ params: () => this.range(), stream: ({ params }) => this.api.analytics.getOverview(params) });
-  protected readonly series = rxResource({ params: () => this.range(), stream: ({ params }) => this.api.analytics.getTimeseries('views', params) });
-  protected readonly top = rxResource({ params: () => this.range(), stream: ({ params }) => this.api.analytics.getTopOffers(params) });
-  protected readonly orders = rxResource({ stream: () => this.api.order.listSellerOrders() });
-  protected readonly balance = rxResource({ stream: () => this.api.payment.getBalance() });
-  private readonly channel = rxResource({ params: () => this.auth.user()?.channelId ?? undefined, stream: ({ params }) => this.api.channel.getChannel(params) });
+  protected readonly overview = apiResource({ params: () => this.range(), stream: ({ params }) => this.api.analytics.getOverview(params) });
+  protected readonly series = apiResource({ params: () => this.range(), stream: ({ params }) => this.api.analytics.getTimeseries('views', params) });
+  protected readonly top = apiResource({ params: () => this.range(), stream: ({ params }) => this.api.analytics.getTopOffers(params) });
+  protected readonly orders = apiResource({ stream: () => this.api.order.listSellerOrders() });
+  protected readonly balance = apiResource({ stream: () => this.api.payment.getBalance() });
+  private readonly channel = apiResource({ params: () => this.auth.user()?.channelId ?? undefined, stream: ({ params }) => this.api.channel.getChannel(params) });
 
   protected readonly channelName = computed(() => this.channel.value()?.name ?? this.auth.user()?.displayName ?? '');
   protected readonly rangeLabel = computed(() => RANGES.find((r) => r.id === this.range())!.label);

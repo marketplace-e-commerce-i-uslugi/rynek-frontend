@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { OfferCard } from '../../core/api/models';
 import { Icon } from '../../ui/icon';
@@ -57,9 +57,9 @@ export class HomePage {
   private readonly api = inject(Apis);
   protected readonly activeChip = signal('all');
 
-  protected readonly chips = rxResource({ stream: () => this.api.feed.getChips() });
-  protected readonly feed = rxResource({ params: () => this.activeChip(), stream: ({ params }) => this.api.feed.getHomeFeed(params) });
-  protected readonly shortsFeed = rxResource({ stream: () => this.api.feed.getShortsFeed() });
+  protected readonly chips = apiResource({ stream: () => this.api.feed.getChips() });
+  protected readonly feed = apiResource({ params: () => this.activeChip(), stream: ({ params }) => this.api.feed.getHomeFeed(params) });
+  protected readonly shortsFeed = apiResource({ stream: () => this.api.feed.getShortsFeed() });
 
   protected readonly items = computed(() => this.feed.value()?.items ?? []);
   protected readonly shorts = computed(() => this.shortsFeed.value()?.items ?? []);

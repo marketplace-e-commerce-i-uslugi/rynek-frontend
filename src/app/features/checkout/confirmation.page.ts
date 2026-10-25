@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import { DateTimePipe, MoneyPipe } from '../../core/format/format.pipes';
 import { ToastService } from '../../core/toast.service';
@@ -53,7 +53,7 @@ export class ConfirmationPage {
   private readonly toast = inject(ToastService);
 
   private readonly orderIds = computed(() => (this.ordersParam() ?? '').split(',').filter(Boolean));
-  protected readonly data = rxResource({
+  protected readonly data = apiResource({
     params: () => (this.bookingId() ? undefined : { payment: this.paymentId(), orders: this.orderIds() }),
     stream: ({ params }) =>
       forkJoin({
@@ -61,7 +61,7 @@ export class ConfirmationPage {
         orders: params.orders.length ? forkJoin(params.orders.map((id) => this.api.order.getOrder(id))) : of([]),
       }),
   });
-  protected readonly booking = rxResource({ params: () => this.bookingId(), stream: ({ params }) => this.api.booking.getBooking(params) });
+  protected readonly booking = apiResource({ params: () => this.bookingId(), stream: ({ params }) => this.api.booking.getBooking(params) });
 
   protected ics(id: string): void {
     this.api.booking.getCalendarEvent(id).subscribe({

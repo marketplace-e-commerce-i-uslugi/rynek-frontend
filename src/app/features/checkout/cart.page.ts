@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Cart, CartItem, CartSellerGroup } from '../../core/api/models';
 import { MoneyPipe } from '../../core/format/format.pipes';
@@ -97,11 +97,11 @@ export class CartPage {
   private readonly store = inject(CartStore);
   private readonly toast = inject(ToastService);
 
-  protected readonly cart = rxResource({ stream: () => this.api.cart.getCart() });
+  protected readonly cart = apiResource({ stream: () => this.api.cart.getCart() });
   private readonly offerIds = computed(() => (this.cart.value()?.groups ?? []).flatMap((g) => g.items.map((i) => i.offerId)));
-  protected readonly methods = rxResource({ params: () => (this.offerIds().length ? this.offerIds() : undefined), stream: ({ params }) => this.api.shipping.listShippingMethods(params) });
-  protected readonly points = rxResource({ params: () => (this.offerIds().length ? 'Warszawa' : undefined), stream: ({ params }) => this.api.shipping.listPickupPoints({ city: params }) });
-  protected readonly preview = rxResource({ params: () => this.cart.value(), stream: () => this.api.cart.previewCheckout() });
+  protected readonly methods = apiResource({ params: () => (this.offerIds().length ? this.offerIds() : undefined), stream: ({ params }) => this.api.shipping.listShippingMethods(params) });
+  protected readonly points = apiResource({ params: () => (this.offerIds().length ? 'Warszawa' : undefined), stream: ({ params }) => this.api.shipping.listPickupPoints({ city: params }) });
+  protected readonly preview = apiResource({ params: () => this.cart.value(), stream: () => this.api.cart.previewCheckout() });
 
   protected selected(g: CartSellerGroup): string {
     return g.shipping?.methodId ?? 'inpost';

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, signal, viewChildren } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { ShortItem } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
@@ -96,7 +96,7 @@ export class ShortsPage {
   protected readonly followed = signal(new Set<string>());
   private readonly items = viewChildren<ElementRef<HTMLElement>>('item');
 
-  protected readonly shorts = rxResource({
+  protected readonly shorts = apiResource({
     params: () => this.tab(),
     stream: ({ params }) =>
       params === 'for-you'

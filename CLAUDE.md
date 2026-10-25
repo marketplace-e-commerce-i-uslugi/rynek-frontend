@@ -11,7 +11,7 @@ Angular 22 (standalone, Signals, zoneless, Vitest) dla platformy **Rynek**. Opis
   4. handler w `core/mock/handlers/`.
 
   `npm test` wychwyci brakujące elementy.
-- **Dane w ekranach:** `rxResource({ params, stream })` + `<r-state [res]>`. Komponent `<r-state>` obsługuje ładowanie, błąd, „Funkcja jeszcze niedostępna” i pusty wynik. Akcje: `subscribe` z `ToastService.show/error`.
+- **Dane w ekranach:** `apiResource({ params, stream })` z `core/api/api-resource.ts` + `<r-state [res]>`. Nie używaj `rxResource` wprost: w stanie błędu jego `value()` rzuca wyjątek, a treść `<r-state>` jest liczona zawsze, więc ekran zostaje na „Ładowanie…”. Pola formularzy wypełniane danymi z API trzymaj w sygnałach (`[ngModel]="x()" (ngModelChange)="x.set($event)"`). Komponent `<r-state>` obsługuje ładowanie, błąd, „Funkcja jeszcze niedostępna” i pusty wynik. Akcje: `subscribe` z `ToastService.show/error`.
 - **Style:** klasy design systemu z `src/styles/base.css` (`r-btn`, `r-chip`, `r-card`…). Kolory tylko przez tokeny `var(--…)`. Style komponentu trzymaj krótko, bo budżet wynosi 6 kB.
 - **Formatowanie:** wyłącznie `core/format` (pipes `money`, `priceFrom`, `rating`, `compact`, `shortDate`…). Kwoty z API są w groszach.
 - **Teksty:** po polsku, na „Ty”, bez wykrzykników i emoji. Jeden przycisk `accent` na ekran.

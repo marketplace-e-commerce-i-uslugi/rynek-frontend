@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import { AuthStore } from '../../core/auth/auth.store';
-import { CompactPipe, ShortDatePipe } from '../../core/format/format.pipes';
+import { CompactPipe, PluralPipe, ShortDatePipe } from '../../core/format/format.pipes';
 import { SessionCounts } from '../../core/stores/session-counts';
 import { ToastService } from '../../core/toast.service';
 import { Avatar } from '../../ui/avatar';
@@ -23,7 +23,7 @@ type Tab = 'oferty' | 'filmy' | 'opinie' | 'o-nas';
  */
 @Component({
   selector: 'r-channel-page',
-  imports: [RouterLink, ChannelHeader, OfferTile, ShortTile, Thumb, Avatar, Icon, StateView, CompactPipe, ShortDatePipe],
+  imports: [RouterLink, ChannelHeader, OfferTile, ShortTile, Thumb, Avatar, Icon, StateView, CompactPipe, PluralPipe, ShortDatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .featured { display: grid; gap: 16px; margin: 16px 0; }
@@ -89,7 +89,7 @@ type Tab = 'oferty' | 'filmy' | 'opinie' | 'o-nas';
               @case ('opinie') {
                 @if (rating.value(); as rs) {
                   <div class="row" style="gap:20px;align-items:flex-start;margin-bottom:12px">
-                    <div><div class="t-display">{{ rs.average.toFixed(1).replace('.', ',') }}</div><div class="t-cap">{{ rs.count | compact }} opinii</div></div>
+                    <div><div class="t-display">{{ rs.average.toFixed(1).replace('.', ',') }}</div><div class="t-cap">{{ rs.count | compact }} {{ rs.count | plural: 'opinia' : 'opinie' : 'opinii' }}</div></div>
                     <div class="grow col" style="gap:4px" aria-label="Rozkład ocen">
                       @for (s of stars; track s) {
                         <div class="bar"><span>{{ s }}★</span><i [style.width.%]="rs.count ? (rs.distribution[s] / rs.count) * 100 : 0"></i><span class="muted">{{ rs.distribution[s] | compact }}</span></div>
@@ -115,13 +115,18 @@ type Tab = 'oferty' | 'filmy' | 'opinie' | 'o-nas';
                     <dl class="kv" style="grid-template-columns:160px 1fr">
                       @if (a.address) { <dt>Adres</dt><dd>{{ a.address }}</dd> }
                       @if (a.openingHours) { <dt>Godziny</dt><dd>{{ a.openingHours }}</dd> }
-                      @if (a.company; as co) { <dt>Firma</dt><dd>{{ co.companyName }}, NIP {{ co.nip }}</dd> }
+                      @if (a.phone) { <dt>Telefon</dt><dd><a [href]="'tel:' + a.phone.replaceAll(' ', '')">{{ a.phone }}</a></dd> }
+                      @if (a.email) { <dt>E-mail</dt><dd><a [href]="'mailto:' + a.email">{{ a.email }}</a></dd> }
+                      @if (a.company; as co) {
+                        <dt>Firma</dt><dd>{{ co.companyName }}, NIP {{ co.nip }}</dd>
+                        <dt>Adres rejestrowy</dt><dd>{{ co.registeredAddress }}</dd>
+                      }
                       <dt>Na Rynku od</dt><dd>{{ a.joinedAt | shortDate }}</dd>
                     </dl>
                     @if (!own()) {
                       <div class="row" style="margin-top:16px">
                         <button type="button" class="r-btn" (click)="message()"><r-icon name="chat" [size]="20" />Napisz</button>
-                        @if (a.phone) { <a class="r-btn ghost" [href]="'tel:' + a.phone.replace(' ', '')"><r-icon name="phone" [size]="20" />Zadzwoń</a> }
+                        @if (a.phone) { <a class="r-btn ghost" [href]="'tel:' + a.phone.replaceAll(' ', '')"><r-icon name="phone" [size]="20" />Zadzwoń</a> }
                       </div>
                     }
                   }
@@ -148,14 +153,14 @@ export class ChannelPage {
   protected readonly tab = signal<Tab>('oferty');
   protected readonly sort = signal<'newest' | 'popular' | 'cheapest'>('newest');
 
-  protected readonly channel = rxResource({ params: () => this.handle(), stream: ({ params }) => this.api.channel.getChannelByHandle(params) });
+  protected readonly channel = apiResource({ params: () => this.handle(), stream: ({ params }) => this.api.channel.getChannelByHandle(params) });
   private readonly id = computed(() => this.channel.value()?.id);
   protected readonly own = computed(() => !!this.id() && this.id() === this.auth.user()?.channelId);
-  protected readonly offers = rxResource({ params: () => (this.id() ? { id: this.id()!, sort: this.sort() } : undefined), stream: ({ params }) => this.api.catalog.listOffers(params.id, params.sort) });
-  protected readonly videos = rxResource({ params: () => this.id(), stream: ({ params }) => this.api.tiktok.getVideos(params) });
-  protected readonly reviews = rxResource({ params: () => (this.tab() === 'opinie' ? this.id() : undefined), stream: ({ params }) => this.api.engagement.listReviews(params) });
-  protected readonly rating = rxResource({ params: () => (this.tab() === 'opinie' ? this.id() : undefined), stream: ({ params }) => this.api.engagement.getRatingSummary(params) });
-  protected readonly about = rxResource({ params: () => this.id(), stream: ({ params }) => this.api.channel.getAbout(params) });
+  protected readonly offers = apiResource({ params: () => (this.id() ? { id: this.id()!, sort: this.sort() } : undefined), stream: ({ params }) => this.api.catalog.listOffers(params.id, params.sort) });
+  protected readonly videos = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.tiktok.getVideos(params) });
+  protected readonly reviews = apiResource({ params: () => (this.tab() === 'opinie' ? this.id() : undefined), stream: ({ params }) => this.api.engagement.listReviews(params) });
+  protected readonly rating = apiResource({ params: () => (this.tab() === 'opinie' ? this.id() : undefined), stream: ({ params }) => this.api.engagement.getRatingSummary(params) });
+  protected readonly about = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.channel.getAbout(params) });
 
   protected readonly shorts = computed(() => (this.videos.value()?.items ?? []).filter((v) => v.vertical));
   protected readonly longVideos = computed(() => (this.videos.value()?.items ?? []).filter((v) => !v.vertical));
@@ -173,7 +178,8 @@ export class ChannelPage {
     (c.following ? this.api.channel.unfollow(c.id) : this.api.channel.follow(c.id)).subscribe({
       next: () => {
         this.toast.show(c.following ? `Nie obserwujesz już kanału ${c.name}` : `Obserwujesz ${c.name}`);
-        this.channel.reload();
+        // Stan od razu z odpowiedzi 204, bez czekania na ponowne pobranie kanału.
+        this.channel.value.set({ ...c, following: !c.following, notificationsOn: c.following ? false : c.notificationsOn, followersCount: Math.max(0, c.followersCount + (c.following ? -1 : 1)) });
         this.counts.refresh();
       },
       error: (e) => this.toast.error(e),
@@ -186,7 +192,7 @@ export class ChannelPage {
     this.api.channel.updateFollowNotifications(c.id, !c.notificationsOn).subscribe({
       next: () => {
         this.toast.show(c.notificationsOn ? 'Powiadomienia wyłączone' : 'Powiadomimy Cię o nowych ofertach i filmach');
-        this.channel.reload();
+        this.channel.value.set({ ...c, notificationsOn: !c.notificationsOn });
       },
       error: (e) => this.toast.error(e),
     });

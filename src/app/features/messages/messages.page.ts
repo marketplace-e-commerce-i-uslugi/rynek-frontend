@@ -1,8 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
-import { rxResource, takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { switchMap } from 'rxjs';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { ChatMessage, ChatRole } from '../../core/api/models';
 import { parseZloty, pln } from '../../core/format/format';
@@ -163,10 +164,10 @@ export class MessagesPage {
   protected text = '';
   protected priceText = '';
 
-  protected readonly chats = rxResource({ params: () => this.role(), stream: ({ params }) => this.api.chat.listChats(params) });
-  protected readonly chat = rxResource({ params: () => this.id(), stream: ({ params }) => this.api.chat.getChat(params) });
-  private readonly history = rxResource({ params: () => this.id(), stream: ({ params }) => this.api.chat.listMessages(params) });
-  protected readonly quickReplies = rxResource({
+  protected readonly chats = apiResource({ params: () => this.role(), stream: ({ params }) => this.api.chat.listChats(params) });
+  protected readonly chat = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.chat.getChat(params) });
+  private readonly history = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.chat.listMessages(params) });
+  protected readonly quickReplies = apiResource({
     params: () => (this.chat.value() ? (this.chat.value()!.offer?.type === 'SERVICE' ? 'service' : 'offer') : undefined),
     stream: ({ params }) => this.api.chat.getQuickReplies(params),
   });

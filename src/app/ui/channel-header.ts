@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Channel } from '../core/api/models';
-import { CompactPipe, NumberPipe } from '../core/format/format.pipes';
+import { CompactPipe, NumberPipe, PluralPipe } from '../core/format/format.pipes';
 import { Avatar } from './avatar';
 import { Icon } from './icon';
 import { Rating } from './rating';
@@ -12,7 +12,7 @@ import { Rating } from './rating';
  */
 @Component({
   selector: 'r-channel-header',
-  imports: [RouterLink, Avatar, Icon, Rating, CompactPipe, NumberPipe],
+  imports: [RouterLink, Avatar, Icon, Rating, CompactPipe, NumberPipe, PluralPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { style: 'display:block' },
   styles: `
@@ -41,7 +41,7 @@ import { Rating } from './rating';
             @if (c.verified) { <r-icon name="shield" [size]="20" tone="brandc" /><span class="sr-only">(zweryfikowany sprzedawca)</span> }
           </h1>
           <div class="t-cap">
-            &#64;{{ c.handle }} · {{ c.followersCount | compact }} obserwujących · {{ c.offersCount | num }} ofert · <r-rating [rating]="c.rating" />
+            &#64;{{ c.handle }} · {{ c.followersCount | compact }} {{ c.followersCount | plural: 'obserwujący' : 'obserwujących' : 'obserwujących' }} · {{ c.offersCount | num }} {{ c.offersCount | plural: 'oferta' : 'oferty' : 'ofert' }} · <r-rating [rating]="c.rating" />
           </div>
         </div>
       </div>

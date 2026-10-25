@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Review } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
@@ -45,8 +45,8 @@ export class SellerReviewsPage {
   private readonly toast = inject(ToastService);
   protected readonly replyFor = signal<string | null>(null);
   protected text = '';
-  protected readonly reviews = rxResource({ params: () => this.auth.user()?.channelId ?? undefined, stream: ({ params }) => this.api.engagement.listReviews(params) });
-  protected readonly summary = rxResource({ params: () => this.auth.user()?.channelId ?? undefined, stream: ({ params }) => this.api.engagement.getRatingSummary(params) });
+  protected readonly reviews = apiResource({ params: () => this.auth.user()?.channelId ?? undefined, stream: ({ params }) => this.api.engagement.listReviews(params) });
+  protected readonly summary = apiResource({ params: () => this.auth.user()?.channelId ?? undefined, stream: ({ params }) => this.api.engagement.getRatingSummary(params) });
 
   protected reply(r: Review): void {
     this.api.engagement.replyToReview(r.id, this.text.trim()).subscribe({ next: () => (this.replyFor.set(null), this.toast.show('Odpowiedź opublikowana'), this.reviews.reload()), error: (e) => this.toast.error(e) });

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Booking } from '../../core/api/models';
 import { DateTimePipe, MoneyPipe } from '../../core/format/format.pipes';
@@ -60,7 +60,7 @@ import { statusClass } from './status';
 export class BookingsPage {
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
-  protected readonly bookings = rxResource({ stream: () => this.api.booking.listMyBookings() });
+  protected readonly bookings = apiResource({ stream: () => this.api.booking.listMyBookings() });
   protected readonly reviewFor = signal<Booking | null>(null);
   protected readonly rating = signal(5);
   protected text = '';

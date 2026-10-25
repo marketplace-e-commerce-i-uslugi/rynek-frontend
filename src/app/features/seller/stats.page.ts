@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { AnalyticsRange } from '../../core/api/models';
 import { formatNumber } from '../../core/format/format';
@@ -76,10 +76,10 @@ export class SellerStatsPage {
   protected readonly range = signal<AnalyticsRange>('30d');
   protected readonly offerId = signal<string | null>(null);
 
-  protected readonly series = rxResource({ params: () => ({ m: this.metric(), r: this.range() }), stream: ({ params }) => this.api.analytics.getTimeseries(params.m, params.r) });
-  protected readonly offers = rxResource({ stream: () => this.api.catalog.listMyOffers() });
-  protected readonly funnel = rxResource({ params: () => this.offerId() ?? undefined, stream: ({ params }) => this.api.analytics.getOfferStats(params) });
-  protected readonly quality = rxResource({ params: () => this.offerId() ?? undefined, stream: ({ params }) => this.api.catalog.getQualityScore(params) });
+  protected readonly series = apiResource({ params: () => ({ m: this.metric(), r: this.range() }), stream: ({ params }) => this.api.analytics.getTimeseries(params.m, params.r) });
+  protected readonly offers = apiResource({ stream: () => this.api.catalog.listMyOffers() });
+  protected readonly funnel = apiResource({ params: () => this.offerId() ?? undefined, stream: ({ params }) => this.api.analytics.getOfferStats(params) });
+  protected readonly quality = apiResource({ params: () => this.offerId() ?? undefined, stream: ({ params }) => this.api.catalog.getQualityScore(params) });
   protected readonly metricLabel = computed(() => METRICS.find((m) => m.id === this.metric())!.label);
   protected readonly steps = computed(() => {
     const f = this.funnel.value();

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
-import { rxResource } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Order, OrderStatus } from '../../core/api/models';
 import { DateTimePipe, MoneyPipe, ShortDatePipe } from '../../core/format/format.pipes';
@@ -103,10 +103,10 @@ export class OrdersPage {
   protected returnReason = '';
   protected readonly cls = statusClass;
 
-  protected readonly orders = rxResource({ params: () => this.status(), stream: ({ params }) => this.api.order.listMyOrders(params) });
-  private readonly openOrder = rxResource({ params: () => this.open() ?? undefined, stream: ({ params }) => this.api.order.getOrder(params) });
-  protected readonly timeline = rxResource({ params: () => this.open() ?? undefined, stream: ({ params }) => this.api.order.getTimeline(params) });
-  protected readonly tracking = rxResource({ params: () => this.openOrder.value()?.shipmentId ?? undefined, stream: ({ params }) => this.api.shipping.getTracking(params) });
+  protected readonly orders = apiResource({ params: () => this.status(), stream: ({ params }) => this.api.order.listMyOrders(params) });
+  private readonly openOrder = apiResource({ params: () => this.open() ?? undefined, stream: ({ params }) => this.api.order.getOrder(params) });
+  protected readonly timeline = apiResource({ params: () => this.open() ?? undefined, stream: ({ params }) => this.api.order.getTimeline(params) });
+  protected readonly tracking = apiResource({ params: () => this.openOrder.value()?.shipmentId ?? undefined, stream: ({ params }) => this.api.shipping.getTracking(params) });
 
   protected toggle(o: Order): void {
     this.open.set(this.open() === o.id ? null : o.id);

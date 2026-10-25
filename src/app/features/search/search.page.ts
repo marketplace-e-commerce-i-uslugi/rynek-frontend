@@ -1,12 +1,13 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
-import { rxResource, toSignal } from '@angular/core/rxjs-interop';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { debounceTime, distinctUntilChanged, of, Subject, switchMap } from 'rxjs';
+import { debounceTime, distinctUntilChanged, of, Subject, switchMap, timer } from 'rxjs';
+import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { SearchFilters } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
-import { CompactPipe } from '../../core/format/format.pipes';
+import { CompactPipe, NumberPipe, PluralPipe } from '../../core/format/format.pipes';
 import { ToastService } from '../../core/toast.service';
 import { Avatar } from '../../ui/avatar';
 import { FilterPanel } from '../../ui/filter-panel';
@@ -20,6 +21,12 @@ const SORTS: { value: NonNullable<SearchFilters['sort']>; label: string }[] = [
   { value: 'price_asc', label: 'Cena: od najniższej' }, { value: 'price_desc', label: 'Cena: od najwyższej' },
 ];
 
+/** Czy filtry dają tę samą liczbę wyników: pomija puste pola i sortowanie. */
+function sameCount(a: SearchFilters, b: SearchFilters): boolean {
+  const key = (f: SearchFilters) => JSON.stringify(Object.entries(f).filter(([k, v]) => k !== 'sort' && v !== undefined && v !== '').sort(([x], [y]) => x.localeCompare(y)));
+  return key(a) === key(b);
+}
+
 /**
  * Screen03 Wyniki: zapytanie z podpowiedziami (search /suggest), historia (/history), wyniki z filtrami (/search/offers),
  * zastosowane filtry jako chipy (zdejmowane jednym tapem), zapisane wyszukiwania (/saved), kanały (/search/channels).
@@ -27,7 +34,7 @@ const SORTS: { value: NonNullable<SearchFilters['sort']>; label: string }[] = [
  */
 @Component({
   selector: 'r-search-page',
-  imports: [FormsModule, RouterLink, Icon, Avatar, OfferTile, FilterPanel, Sheet, StateView, CompactPipe],
+  imports: [FormsModule, RouterLink, Icon, Avatar, OfferTile, FilterPanel, Sheet, StateView, CompactPipe, NumberPipe, PluralPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .layout { display: grid; gap: 16px; }
@@ -71,7 +78,7 @@ const SORTS: { value: NonNullable<SearchFilters['sort']>; label: string }[] = [
 
       <div class="layout">
         <aside class="only-web" aria-label="Filtry">
-          <r-filter-panel [filters]="filters()" [categories]="categories.value() ?? []" [facets]="results.value()?.facets ?? {}" [total]="results.value()?.total ?? null" (apply)="applyFilters($event)" />
+          <r-filter-panel [filters]="filters()" [categories]="categories.value() ?? []" [facets]="results.value()?.facets ?? {}" [total]="panelTotal()" (changed)="draft.set($event)" (apply)="applyFilters($event)" />
         </aside>
         <section aria-live="polite">
           <div class="row wrap-row" style="gap:8px;margin-bottom:8px">
@@ -95,7 +102,7 @@ const SORTS: { value: NonNullable<SearchFilters['sort']>; label: string }[] = [
           }
 
           <r-state [res]="results" skeleton="list" emptyTitle="Nic nie znaleźliśmy" emptyText="Zmień filtry lub zobacz podobne oferty." emptyIcon="search">
-            <div class="t-cap" style="margin-bottom:12px"><b style="color:var(--ink)">{{ results.value()?.total }} {{ results.value()?.total === 1 ? 'wynik' : 'wyników' }}</b>@if (filters().q) { dla „{{ filters().q }}” }</div>
+            <div class="t-cap" style="margin-bottom:12px"><b style="color:var(--ink)">{{ results.value()?.total | num }} {{ results.value()?.total | plural: 'wynik' : 'wyniki' : 'wyników' }}</b>@if (filters().q) { dla „{{ filters().q }}” }</div>
             <div class="results-grid" [class.grid]="view() === 'grid'">
               @for (o of results.value()?.items ?? []; track o.id) {
                 <span class="only-mobile"><r-offer-tile [offer]="o" variant="row" /></span>
@@ -120,7 +127,7 @@ const SORTS: { value: NonNullable<SearchFilters['sort']>; label: string }[] = [
 
     @if (sheetOpen()) {
       <r-sheet title="Filtry" (closed)="sheetOpen.set(false)">
-        <r-filter-panel [filters]="filters()" [categories]="categories.value() ?? []" [facets]="results.value()?.facets ?? {}" [total]="results.value()?.total ?? null" (apply)="applyFilters($event); sheetOpen.set(false)" />
+        <r-filter-panel [filters]="filters()" [categories]="categories.value() ?? []" [facets]="results.value()?.facets ?? {}" [total]="panelTotal()" (changed)="draft.set($event)" (apply)="applyFilters($event); sheetOpen.set(false)" />
       </r-sheet>
     }
   `,
@@ -161,11 +168,22 @@ export class SearchPage {
     };
   });
 
-  protected readonly results = rxResource({ params: () => this.filters(), stream: ({ params }) => this.api.search.searchOffers(params) });
-  protected readonly categories = rxResource({ stream: () => this.api.catalog.listCategories() });
-  protected readonly history = rxResource({ params: () => this.auth.isLoggedIn() || undefined, stream: () => this.api.search.getHistory() });
-  protected readonly saved = rxResource({ params: () => this.auth.isLoggedIn() || undefined, stream: () => this.api.search.listSavedSearches() });
-  private readonly channelsRes = rxResource({ params: () => this.filters().q, stream: ({ params }) => this.api.search.searchChannels(params) });
+  protected readonly results = apiResource({ params: () => this.filters(), stream: ({ params }) => this.api.search.searchOffers(params) });
+  /** Szkic z panelu filtrów przed „Pokaż”: przycisk podaje liczbę wyników dla szkicu, a nie dla zastosowanych filtrów. */
+  protected readonly draft = signal<SearchFilters | undefined>(undefined);
+  private readonly previewFilters = computed(() => {
+    const draft = this.draft();
+    return draft && !sameCount(draft, this.filters()) ? draft : undefined;
+  });
+  private readonly preview = apiResource({
+    params: () => this.previewFilters(),
+    stream: ({ params }) => timer(250).pipe(switchMap(() => this.api.search.searchOffers(params))),
+  });
+  protected readonly panelTotal = computed(() => ((this.previewFilters() ? this.preview.value() : this.results.value())?.total ?? null));
+  protected readonly categories = apiResource({ stream: () => this.api.catalog.listCategories() });
+  protected readonly history = apiResource({ params: () => this.auth.isLoggedIn() || undefined, stream: () => this.api.search.getHistory() });
+  protected readonly saved = apiResource({ params: () => this.auth.isLoggedIn() || undefined, stream: () => this.api.search.listSavedSearches() });
+  private readonly channelsRes = apiResource({ params: () => this.filters().q, stream: ({ params }) => this.api.search.searchChannels(params) });
   protected readonly channelHits = computed(() => (this.channelsRes.value() ?? []).slice(0, 4));
 
   protected readonly suggestions = toSignal(
@@ -189,6 +207,10 @@ export class SearchPage {
 
   constructor() {
     effect(() => this.text.set(this.q() ?? ''));
+    effect(() => {
+      this.filters();
+      this.draft.set(undefined);
+    });
   }
 
   protected submit(): void {
