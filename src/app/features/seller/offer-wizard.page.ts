@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { forkJoin, Observable, of, switchMap, tap } from 'rxjs';
+import { catchError, concatMap, EMPTY, forkJoin, from, Observable, of, switchMap, tap } from 'rxjs';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Media, Offer, OfferCard, OfferCondition, OfferType, Video } from '../../core/api/models';
@@ -382,11 +382,13 @@ export class OfferWizardPage {
 
   protected addPhotos(event: Event): void {
     const files = Array.from((event.target as HTMLInputElement).files ?? []).slice(0, 8 - this.photos().length);
-    for (const file of files) {
-      this.api.media
-        .upload(file, 'OFFER_PHOTO')
-        .subscribe({ next: (media) => this.photos.update((p) => [...p, { media, name: file.name, alt: '' }]), error: (e) => this.toast.error(e) });
-    }
+    // Po kolei, żeby zdjęcia ułożyły się w kolejności wyboru; błąd jednego pliku nie zatrzymuje pozostałych.
+    from(files)
+      .pipe(concatMap((file) => this.api.media.upload(file, 'OFFER_PHOTO').pipe(
+        tap((media) => this.photos.update((p) => [...p, { media, name: file.name, alt: '' }])),
+        catchError((e) => (this.toast.error(e), EMPTY)),
+      )))
+      .subscribe();
   }
 
   protected saveAlt(p: Photo): void {
