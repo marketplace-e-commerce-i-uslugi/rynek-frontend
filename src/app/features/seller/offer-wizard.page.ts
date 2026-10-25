@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, Injector, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, concatMap, EMPTY, forkJoin, from, Observable, of, switchMap, tap } from 'rxjs';
@@ -7,6 +7,7 @@ import { Apis } from '../../core/api/apis';
 import type { Media, Offer, OfferCard, OfferCondition, OfferType, Video } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
 import { formatMoney, parseZloty, pln } from '../../core/format/format';
+import { moveItem } from '../../core/move-item';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../ui/icon';
 import { OfferTile } from '../../ui/offer-tile';
@@ -42,6 +43,10 @@ const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszko
     .photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
     .photo { position: relative; }
     .photo button { position: absolute; top: 6px; right: 6px; }
+    .grip { cursor: grab; border-radius: var(--radius-md); }
+    .grip:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    .photo.dragging { opacity: .4; }
+    .photo.over .grip { outline: 2px dashed var(--accent); outline-offset: 2px; }
     .paths { display: grid; gap: 8px; margin-top: 10px; }
     .sticky-cta { position: sticky; bottom: 76px; margin: 16px -16px 0; z-index: 10; }
     @media (min-width: 800px) { .sticky-cta { bottom: 0; margin: 16px 0 0; border-radius: var(--radius-lg); } }
@@ -103,11 +108,19 @@ const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszko
               }
 
               <div class="t-over" style="margin-top:16px">Zdjęcia</div>
-              <div class="photos">
+              @if (photos().length > 1) { <p class="t-cap" style="margin-top:4px">Przeciągnij zdjęcie, żeby zmienić kolejność. Pierwsze jest miniaturą oferty.</p> }
+              <p class="sr-only" aria-live="polite">{{ moved() }}</p>
+              <div class="photos" role="list" aria-label="Zdjęcia oferty">
                 @for (p of photos(); track p.media.id; let i = $index) {
-                  <div class="photo">
-                    <r-thumb [tone]="tone(i)" [placeholder]="p.name" [src]="p.media.url || null" [alt]="p.alt" ratio="1" radius="var(--radius-md)" />
-                    <button type="button" class="r-btn icon ghost sm" (click)="removePhoto(p)" [attr.aria-label]="'Usuń zdjęcie ' + p.name"><r-icon name="trash" [size]="16" /></button>
+                  <div class="photo" role="listitem" [class.dragging]="dragFrom() === i" [class.over]="dragOver() === i && dragFrom() !== i"
+                    (dragover)="$event.preventDefault(); dragOver.set(i)" (dragleave)="dragOver.set(null)" (drop)="$event.preventDefault(); drop(i)">
+                    <div class="grip" draggable="true" tabindex="0" [attr.data-photo]="p.media.id"
+                      [attr.aria-label]="'Zdjęcie ' + (i + 1) + ' z ' + photos().length + (p.name ? ': ' + p.name : '') + '. Strzałki w lewo i w prawo zmieniają kolejność'"
+                      (dragstart)="dragStart(i, $event)" (dragend)="dragFrom.set(null); dragOver.set(null)"
+                      (keydown.arrowleft)="$event.preventDefault(); shift(p, -1)" (keydown.arrowright)="$event.preventDefault(); shift(p, 1)">
+                      <r-thumb [tone]="tone(i)" [placeholder]="p.name" [src]="p.media.url || null" [alt]="p.alt" [label]="i === 0 && photos().length > 1 ? 'Miniatura' : null" ratio="1" radius="var(--radius-md)" />
+                    </div>
+                    <button type="button" class="r-btn icon ghost sm" (click)="removePhoto(p)" [attr.aria-label]="'Usuń zdjęcie ' + (i + 1) + (p.name ? ': ' + p.name : '')"><r-icon name="trash" [size]="16" /></button>
                     <label class="r-input" style="margin-top:6px;min-height:40px"><span class="sr-only">Tekst alternatywny zdjęcia {{ i + 1 }}</span><input [(ngModel)]="p.alt" [name]="'alt' + i" placeholder="Opis zdjęcia" (blur)="saveAlt(p)" /></label>
                   </div>
                 }
@@ -197,7 +210,7 @@ const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszko
 
           <div class="sticky-cta">
             @if (step() > 1) { <button type="button" class="r-btn ghost" (click)="back()">Wstecz</button> }
-            <button type="button" class="r-btn ghost only-web" (click)="saveDraft()" [disabled]="busy()">Zapisz szkic</button>
+            <button type="button" class="r-btn ghost only-web" (click)="saveDraft()" [disabled]="busy()">{{ live() ? 'Zapisz zmiany' : 'Zapisz szkic' }}</button>
             @if (step() < 3) {
               <button type="button" class="r-btn grow" (click)="next()" [disabled]="busy()">Dalej</button>
             } @else {
@@ -221,6 +234,8 @@ export class OfferWizardPage {
   private readonly auth = inject(AuthStore);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   protected readonly conditions = CONDITIONS;
   protected readonly paths: { id: VideoPath; label: string; hint: string }[] = [
@@ -236,6 +251,9 @@ export class OfferWizardPage {
   protected readonly videoPath = signal<VideoPath>('link');
   protected readonly video = signal<Video | null>(null);
   protected readonly photos = signal<Photo[]>([]);
+  protected readonly dragFrom = signal<number | null>(null);
+  protected readonly dragOver = signal<number | null>(null);
+  protected readonly moved = signal('');
   protected readonly type = signal<OfferType>('PRODUCT');
   protected readonly title = signal('');
   protected readonly categoryId = signal('');
@@ -257,6 +275,8 @@ export class OfferWizardPage {
   protected readonly tiktokVideos = apiResource({ params: () => (this.videoPath() === 'tiktok' && this.connection.value()?.connected ? true : undefined), stream: () => this.api.tiktok.listMyVideos() });
   protected readonly quality = apiResource({ params: () => (this.step() === 3 ? this.draftId() ?? undefined : undefined), stream: ({ params }) => this.api.catalog.getQualityScore(params) });
   private readonly existing = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.catalog.getOffer(params) });
+  /** Opublikowana albo wstrzymana oferta: zapis od razu zmienia jej publiczną wersję, więc nie nazywamy go szkicem. */
+  protected readonly live = computed(() => !!this.existing.value() && this.existing.value()!.status !== 'DRAFT');
   private readonly existingVideo = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.tiktok.getVideoForOffer(params) });
   private readonly channel = apiResource({ params: () => this.auth.user()?.channelId ?? undefined, stream: ({ params }) => this.api.channel.getChannel(params) });
 
@@ -300,7 +320,7 @@ export class OfferWizardPage {
       this.params = Object.fromEntries(o.params.map((p) => [p.label, p.value]));
       this.photos.set(o.photoMediaIds.map((id, i) => ({
         media: { id, purpose: 'OFFER_PHOTO', status: 'READY', url: o.photoUrls[i] ?? '', variants: {}, altText: null },
-        name: `Zdjęcie ${i + 1}`,
+        name: '',
         alt: '',
       })));
     });
@@ -341,7 +361,7 @@ export class OfferWizardPage {
 
   protected saveDraft(): void {
     this.busy.set(true);
-    this.persist().subscribe({ next: () => (this.busy.set(false), this.toast.show('Szkic zapisany')), error: (e) => (this.busy.set(false), this.toast.error(e)) });
+    this.persist().subscribe({ next: () => (this.busy.set(false), this.toast.show(this.live() ? 'Zmiany zapisane' : 'Szkic zapisany')), error: (e) => (this.busy.set(false), this.toast.error(e)) });
   }
 
   protected next(): void {
@@ -393,6 +413,41 @@ export class OfferWizardPage {
 
   protected saveAlt(p: Photo): void {
     if (p.alt.trim()) this.api.media.updateMedia(p.media.id, p.alt.trim()).subscribe({ error: (e) => this.toast.error(e) });
+  }
+
+  protected dragStart(i: number, event: DragEvent): void {
+    this.dragFrom.set(i);
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', String(i));
+    }
+  }
+
+  protected drop(to: number): void {
+    const from = this.dragFrom();
+    this.dragFrom.set(null);
+    this.dragOver.set(null);
+    if (from !== null) this.move(from, to);
+  }
+
+  /**
+   * Klawiatura: strzałka przesuwa zdjęcie o jedno miejsce i zostawia na nim fokus. Pozycję liczymy z bieżącej listy,
+   * bo przy autopowtarzaniu kolejne naciśnięcie przychodzi, zanim szablon się przerysuje.
+   */
+  protected shift(p: Photo, by: -1 | 1): void {
+    const i = this.photos().indexOf(p);
+    if (i < 0 || !this.move(i, i + by)) return;
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(`[data-photo="${p.media.id}"]`)?.focus(), { injector: this.injector });
+  }
+
+  /** Nowa kolejność trafia do oferty przy najbliższym zapisie (PUT /media). */
+  private move(from: number, to: number): boolean {
+    const list = this.photos();
+    if (from === to || to < 0 || to >= list.length) return false;
+    this.photos.set(moveItem(list, from, to));
+    const name = list[from].name;
+    this.moved.set(`Zdjęcie${name ? ' ' + name : ''} jest teraz na miejscu ${to + 1} z ${list.length}`);
+    return true;
   }
 
   /** Zdjęcie znika z oferty przy najbliższym zapisie (PUT /media). Pliku nie kasujemy od razu, bo do zapisu oferta nadal go pokazuje. */
