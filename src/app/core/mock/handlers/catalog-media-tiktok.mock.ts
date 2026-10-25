@@ -6,7 +6,7 @@ import { MockHttpError, route } from '../mock-registry';
 const page = <T>(items: T[]): CursorPage<T> => ({ items, nextCursor: null });
 
 function myOffer(o: Offer): MyOffer {
-  return { id: o.id, title: o.title || 'Szkic bez tytułu', status: o.status, price: o.price, stock: o.stock, views: 0, type: o.type, tone: o.tone };
+  return { id: o.id, title: o.title || 'Szkic bez tytułu', status: o.status, price: o.price, priceUnit: o.priceUnit, stock: o.stock, views: 0, type: o.type, thumbnailUrl: o.photoUrls[0] ?? null, tone: o.tone };
 }
 
 export const CATALOG_MOCKS = [

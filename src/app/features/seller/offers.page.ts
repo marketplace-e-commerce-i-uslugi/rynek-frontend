@@ -31,10 +31,10 @@ const STATUS_LABEL: Record<OfferStatus, string> = { PUBLISHED: 'Aktywna', DRAFT:
       <r-state [res]="offers" emptyTitle="Brak ofert w tym statusie" emptyIcon="box">
         @for (o of offers.value()?.items ?? []; track o.id) {
           <article class="o">
-            <r-thumb [tone]="o.tone" [placeholder]="o.title" ratio="1" radius="var(--radius-md)" />
+            <r-thumb [tone]="o.tone" [placeholder]="o.title" [src]="o.thumbnailUrl ?? null" ratio="1" radius="var(--radius-md)" />
             <div>
               <div class="row"><a class="r-title grow" [routerLink]="['/oferta', o.id]">{{ o.title }}</a><span class="r-status" [class.ok]="o.status === 'PUBLISHED'" [class.warn]="o.status !== 'PUBLISHED'">{{ label(o.status) }}</span></div>
-              <div class="r-meta">{{ o.type === 'SERVICE' ? (o.price | priceFrom) : (o.price | money) }} · {{ o.views | compact }} wyświetleń @if (o.type === 'PRODUCT') { · stan: {{ o.stock ?? 0 }} szt. }</div>
+              <div class="r-meta">{{ o.type === 'SERVICE' ? (o.price | priceFrom: o.priceUnit) : (o.price | money) }} · {{ o.views | compact }} wyświetleń @if (o.type === 'PRODUCT') { · stan: {{ o.stock ?? 0 }} szt. }</div>
               <div class="acts">
                 <a class="r-btn sm ghost" [routerLink]="['/sprzedawca/oferta', o.id, 'edycja']"><r-icon name="edit" [size]="16" />Edytuj</a>
                 @if (o.status === 'PUBLISHED') { <button type="button" class="r-btn sm ghost" (click)="unpublish(o)">Wstrzymaj</button> } @else { <button type="button" class="r-btn sm" (click)="publish(o)">Opublikuj</button> }

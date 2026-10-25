@@ -93,8 +93,12 @@ export interface MyOffer {
   title: string;
   status: OfferStatus;
   price: Money;
+  /** Dla usług: jednostka ceny „od…”. */
+  priceUnit?: string | null;
   stock?: number | null;
   views: number;
   type: OfferType;
+  /** Pierwsze zdjęcie oferty. */
+  thumbnailUrl?: string | null;
   tone: 1 | 2 | 3 | 4;
 }

@@ -205,7 +205,7 @@ export class MockDb {
     { id: 'of-wiertarka', title: 'Wiertarka udarowa Bosch 18V, 2 akumulatory', status: 'PUBLISHED', price: pln(38900), stock: 14, views: 4200, type: 'PRODUCT', tone: 1 },
     { id: 'of-kosiarka', title: 'Kosiarka akumulatorowa Makita 36V, kosz 50 l', status: 'PUBLISHED', price: pln(169900), stock: 5, views: 1300, type: 'PRODUCT', tone: 2 },
     { id: 'of-szkic', title: 'Szlifierka kątowa 125 mm', status: 'DRAFT', price: pln(24900), stock: 0, views: 0, type: 'PRODUCT', tone: 3 },
-    { id: 'of-malowanie', title: 'Malowanie mieszkań — kompleksowo', status: 'PUBLISHED', price: pln(3500), stock: null, views: 2900, type: 'SERVICE', tone: 2 },
+    { id: 'of-malowanie', title: 'Malowanie mieszkań — kompleksowo', status: 'PUBLISHED', price: pln(3500), priceUnit: 'm²', stock: null, views: 2900, type: 'SERVICE', tone: 2 },
   ];
 
   tiktok: TiktokConnection = { connected: false, scopes: [], displayName: null, expiresAt: null, lastSyncAt: null };
