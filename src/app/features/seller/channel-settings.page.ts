@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Observable, switchMap } from 'rxjs';
+import { switchMap } from 'rxjs';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
-import type { BusinessDetails, Media, MediaPurpose } from '../../core/api/models';
+import type { BusinessDetails } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
 import { ToastService } from '../../core/toast.service';
 import { StateView } from '../../ui/state-view';
@@ -127,18 +127,10 @@ export class ChannelSettingsPage {
     this.api.channel.setBusinessDetails(this.channelId()!, this.business()).subscribe({ next: () => this.toast.show('Dane firmy zapisane'), error: (e) => this.toast.error(e) });
   }
 
-  private uploadFile(file: File, purpose: MediaPurpose): Observable<Media> {
-    return this.api.media.createUpload({ purpose, fileName: file.name, contentType: file.type, sizeBytes: file.size }).pipe(
-      // Prawdziwy backend zwraca podpisany URL S3: plik idzie tam PUT-em, potem /complete. Mock zwraca pusty URL.
-      switchMap((ticket) => (ticket.uploadUrl ? fetch(ticket.uploadUrl, { method: 'PUT', body: file }).then(() => ticket) : Promise.resolve(ticket))),
-      switchMap((ticket) => this.api.media.completeUpload(ticket.uploadId)),
-    );
-  }
-
   protected upload(event: Event, purpose: 'AVATAR' | 'BANNER'): void {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (!file) return;
-    this.uploadFile(file, purpose)
+    this.api.media.upload(file, purpose)
       .pipe(switchMap((m) => (purpose === 'AVATAR' ? this.api.channel.setAvatar(this.channelId()!, m.id) : this.api.channel.setBanner(this.channelId()!, m.id))))
       .subscribe({ next: () => this.toast.show(purpose === 'AVATAR' ? 'Awatar zmieniony' : 'Baner zmieniony'), error: (e) => this.toast.error(e) });
   }
@@ -146,7 +138,7 @@ export class ChannelSettingsPage {
   protected verify(event: Event): void {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (!file) return;
-    this.uploadFile(file, 'KYC_DOCUMENT')
+    this.api.media.upload(file, 'KYC_DOCUMENT')
       .pipe(switchMap((m) => this.api.channel.requestVerification(this.channelId()!, [m.id])))
       .subscribe({ next: (r) => (this.verification.set(r.status), this.toast.show('Dokumenty wysłane do weryfikacji')), error: (e) => this.toast.error(e) });
   }

@@ -106,7 +106,7 @@ const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszko
               <div class="photos">
                 @for (p of photos(); track p.media.id; let i = $index) {
                   <div class="photo">
-                    <r-thumb [tone]="tone(i)" [placeholder]="p.name" ratio="1" radius="var(--radius-md)" />
+                    <r-thumb [tone]="tone(i)" [placeholder]="p.name" [src]="p.media.url || null" [alt]="p.alt" ratio="1" radius="var(--radius-md)" />
                     <button type="button" class="r-btn icon ghost sm" (click)="removePhoto(p)" [attr.aria-label]="'Usuń zdjęcie ' + p.name"><r-icon name="trash" [size]="16" /></button>
                     <label class="r-input" style="margin-top:6px;min-height:40px"><span class="sr-only">Tekst alternatywny zdjęcia {{ i + 1 }}</span><input [(ngModel)]="p.alt" [name]="'alt' + i" placeholder="Opis zdjęcia" (blur)="saveAlt(p)" /></label>
                   </div>
@@ -298,6 +298,11 @@ export class OfferWizardPage {
         this.depositPercent = o.service.depositPercent;
       }
       this.params = Object.fromEntries(o.params.map((p) => [p.label, p.value]));
+      this.photos.set(o.photoMediaIds.map((id, i) => ({
+        media: { id, purpose: 'OFFER_PHOTO', status: 'READY', url: o.photoUrls[i] ?? '', variants: {}, altText: null },
+        name: `Zdjęcie ${i + 1}`,
+        alt: '',
+      })));
     });
     effect(() => this.video.set(this.existingVideo.value() ?? this.video()));
   }
@@ -379,13 +384,7 @@ export class OfferWizardPage {
     const files = Array.from((event.target as HTMLInputElement).files ?? []).slice(0, 8 - this.photos().length);
     for (const file of files) {
       this.api.media
-        .createUpload({ purpose: 'OFFER_PHOTO', fileName: file.name, contentType: file.type, sizeBytes: file.size })
-        .pipe(
-          // Plik idzie bezpośrednio do S3 pod podpisany URL; mock zwraca pusty URL, więc ten krok jest pomijany.
-          switchMap((t) => (t.uploadUrl ? fetch(t.uploadUrl, { method: 'PUT', body: file }).then(() => t) : Promise.resolve(t))),
-          switchMap((t) => this.api.media.completeUpload(t.uploadId)),
-          switchMap((m) => this.api.media.getMedia(m.id)),
-        )
+        .upload(file, 'OFFER_PHOTO')
         .subscribe({ next: (media) => this.photos.update((p) => [...p, { media, name: file.name, alt: '' }]), error: (e) => this.toast.error(e) });
     }
   }
@@ -394,8 +393,9 @@ export class OfferWizardPage {
     if (p.alt.trim()) this.api.media.updateMedia(p.media.id, p.alt.trim()).subscribe({ error: (e) => this.toast.error(e) });
   }
 
+  /** Zdjęcie znika z oferty przy najbliższym zapisie (PUT /media). Pliku nie kasujemy od razu, bo do zapisu oferta nadal go pokazuje. */
   protected removePhoto(p: Photo): void {
-    this.api.media.deleteMedia(p.media.id).subscribe({ next: () => this.photos.update((list) => list.filter((x) => x !== p)), error: (e) => this.toast.error(e) });
+    this.photos.update((list) => list.filter((x) => x !== p));
   }
 
   private ensureDraft(): Observable<string> {

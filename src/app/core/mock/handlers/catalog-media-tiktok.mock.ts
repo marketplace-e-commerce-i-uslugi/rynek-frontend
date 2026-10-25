@@ -21,7 +21,7 @@ export const CATALOG_MOCKS = [
     const offer: Offer = {
       id: db.nextId('of'), status: 'DRAFT', type: body?.type ?? 'PRODUCT', title: body?.title ?? '', price: body?.price ?? pln(0),
       condition: body?.condition ?? 'Nowy', description: body?.description ?? '', categoryId: body?.categoryId ?? 'cat-el', categoryPath: [],
-      params: [], tags: [], photoUrls: [], questionsCount: 0, createdAt: new Date().toISOString(), tone: 1, placeholder: 'Nowa oferta',
+      params: [], tags: [], photoUrls: [], photoMediaIds: [], questionsCount: 0, createdAt: new Date().toISOString(), tone: 1, placeholder: 'Nowa oferta',
       location: db.preferences.location ?? 'Warszawa', rating: owner.rating,
       channel: { id: owner.id, handle: owner.handle, name: owner.name, verified: owner.verified },
     };
@@ -43,7 +43,7 @@ export const CATALOG_MOCKS = [
   }),
   route('catalog', 'PUT', '/api/v1/offers/{offerId}/media', ({ db, params, body }) => {
     const offer = db.offerById(params['offerId']);
-    if (offer) offer.videoId = body?.videoId ?? offer.videoId;
+    if (offer) Object.assign(offer, { photoMediaIds: body?.photoMediaIds ?? offer.photoMediaIds, videoId: body?.videoId ?? offer.videoId });
     return offer;
   }),
   route('catalog', 'PUT', '/api/v1/offers/{offerId}/service-details', ({ db, params, body }) => {

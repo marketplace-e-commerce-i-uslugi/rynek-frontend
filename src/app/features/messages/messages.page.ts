@@ -235,9 +235,8 @@ export class MessagesPage {
     const id = this.id();
     if (!file || !id) return;
     this.api.media
-      .createUpload({ purpose: 'CHAT_ATTACHMENT', fileName: file.name, contentType: file.type, sizeBytes: file.size })
+      .upload(file, 'CHAT_ATTACHMENT')
       .pipe(
-        switchMap((ticket) => this.api.media.completeUpload(ticket.uploadId)),
         switchMap((media) => this.api.chat.createMessage(id, { text: `Załącznik: ${file.name}`, attachmentMediaId: media.id })),
       )
       .subscribe({ next: () => this.history.reload(), error: (e) => this.toast.error(e) });

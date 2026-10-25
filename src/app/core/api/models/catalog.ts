@@ -50,6 +50,8 @@ export interface Offer extends OfferCard {
   tags: string[];
   stock?: number | null;
   photoUrls: string[];
+  /** Te same zdjęcia co photoUrls, w tej samej kolejności; kreator edytuje je po mediaId. */
+  photoMediaIds: Id[];
   videoId?: Id | null;
   delivery?: { fromPrice: Money; eta: string } | null;
   service?: ServiceDetails | null;
