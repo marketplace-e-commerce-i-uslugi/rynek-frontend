@@ -76,12 +76,12 @@ export const CHANNEL_MOCKS = [
   }),
   route('channel', 'GET', '/api/v1/channels/{channelId}', ({ db, params }) => {
     const c = db.channelById(params['channelId']);
-    if (!c) throw new MockHttpError(404, 'Nie znaleźliśmy tego kanału.');
+    if (!c) throw new MockHttpError(404, 'Ten kanał nie istnieje. Sprawdź, czy adres jest poprawny.');
     return c;
   }),
   route('channel', 'GET', '/api/v1/channels/by-handle/{handle}', ({ db, params }) => {
     const found = db.channels.find((c) => c.handle === params['handle'].replace(/^@/, ''));
-    if (!found) throw new MockHttpError(404, 'Nie znaleźliśmy tego kanału.');
+    if (!found) throw new MockHttpError(404, 'Ten kanał nie istnieje. Sprawdź, czy adres jest poprawny.');
     return db.channelById(found.id);
   }),
   route('channel', 'PATCH', '/api/v1/channels/{channelId}', ({ db, params, body }) => {

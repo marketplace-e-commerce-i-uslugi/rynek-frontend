@@ -1,14 +1,16 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, Injector, input, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, Injector, input, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { catchError, concatMap, EMPTY, forkJoin, from, Observable, of, switchMap, tap } from 'rxjs';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
-import type { Media, Offer, OfferCard, OfferCondition, OfferType, Video } from '../../core/api/models';
+import type { Media, Offer, OfferCard, OfferCondition, OfferDraftRequest, OfferType, Video } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
+import { ConfirmService } from '../../core/confirm.service';
 import { formatMoney, parseZloty, pln } from '../../core/format/format';
 import { moveItem } from '../../core/move-item';
 import { ToastService } from '../../core/toast.service';
+import { LeaveConfirmation, type LeaveGuarded } from '../../core/unsaved-changes.guard';
 import { Icon } from '../../ui/icon';
 import { OfferTile } from '../../ui/offer-tile';
 import { PageHeader } from '../../ui/page-header';
@@ -19,12 +21,19 @@ interface Photo {
   media: Media;
   name: string;
   alt: string;
+  /** Tekst alternatywny zapisany w media-service; zapis oferty wysyła tylko zmienione. */
+  savedAlt: string;
 }
+
+/** Najkrótszy opis, z którym usługa przejdzie publikację (catalog-service, MIN_SERVICE_DESCRIPTION). */
+const MIN_SERVICE_DESCRIPTION = 20;
 
 const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszkodzony'];
 
 /**
- * Screen06 Kreator oferty w 3 krokach, szkic zapisywany po każdym kroku (catalog POST /offers, PATCH /offers/{id}).
+ * Screen06 Kreator oferty w 3 krokach, szkic zapisywany po każdym kroku jednym żądaniem (catalog POST /offers,
+ * PATCH /offers/{id} ze stanem, zdjęciami i cennikiem): zapisuje się całość albo nic. Wyjście z niezapisanymi
+ * zmianami wymaga potwierdzenia.
  *  1. Zdjęcia i film — media-service (uploads → complete, altText, usuwanie), film: (A) z połączonego TikToka
  *     (tiktok /me/videos + /attach), (B) link (POST /videos/by-link), (C) nagraj i opublikuj (POST /tiktok/posts, wymaga audytu);
  *     napisy wymagane przed publikacją.
@@ -36,6 +45,7 @@ const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszko
   selector: 'r-offer-wizard-page',
   imports: [FormsModule, RouterLink, Icon, OfferTile, PageHeader, Thumb],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { '(window:beforeunload)': 'beforeUnload($event)' },
   styles: `
     .layout { display: grid; gap: 24px; align-items: start; }
     @media (min-width: 1000px) { .layout { grid-template-columns: minmax(0, 420px) minmax(0, 1fr); } .preview { position: sticky; top: 80px; } }
@@ -43,7 +53,8 @@ const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszko
     .photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
     .photo { position: relative; }
     .photo button { position: absolute; top: 6px; right: 6px; }
-    .grip { cursor: grab; border-radius: var(--radius-md); }
+    .grip { cursor: grab; border-radius: var(--radius-md); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    .grip img { pointer-events: none; }
     .grip:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
     .photo.dragging { opacity: .4; }
     .photo.over .grip { outline: 2px dashed var(--accent); outline-offset: 2px; }
@@ -53,7 +64,7 @@ const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszko
   `,
   template: `
     <div class="page medium">
-      <r-page-header [title]="id() ? 'Edycja oferty' : 'Nowa oferta'"><span class="t-cap">{{ step() }} z 3</span></r-page-header>
+      <r-page-header [title]="id() ? 'Edycja oferty' : 'Nowa oferta'" fallback="/sprzedawca/oferty"><span class="t-cap">{{ step() }} z 3</span></r-page-header>
       <div class="r-step" aria-hidden="true"><i class="on"></i><i [class.on]="step() >= 2"></i><i [class.on]="step() === 3"></i></div>
       <p class="sr-only" aria-live="polite">Krok {{ step() }} z 3</p>
 
@@ -108,20 +119,20 @@ const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszko
               }
 
               <div class="t-over" style="margin-top:16px">Zdjęcia</div>
-              @if (photos().length > 1) { <p class="t-cap" style="margin-top:4px">Przeciągnij zdjęcie, żeby zmienić kolejność. Pierwsze jest miniaturą oferty.</p> }
+              @if (photos().length > 1) { <p class="t-cap" style="margin-top:4px">Przeciągnij zdjęcie, żeby zmienić kolejność (na telefonie przytrzymaj je chwilę). Pierwsze jest miniaturą oferty.</p> }
               <p class="sr-only" aria-live="polite">{{ moved() }}</p>
               <div class="photos" role="list" aria-label="Zdjęcia oferty">
                 @for (p of photos(); track p.media.id; let i = $index) {
-                  <div class="photo" role="listitem" [class.dragging]="dragFrom() === i" [class.over]="dragOver() === i && dragFrom() !== i"
-                    (dragover)="$event.preventDefault(); dragOver.set(i)" (dragleave)="dragOver.set(null)" (drop)="$event.preventDefault(); drop(i)">
-                    <div class="grip" draggable="true" tabindex="0" [attr.data-photo]="p.media.id"
+                  <div class="photo" role="listitem" [attr.data-index]="i" [class.dragging]="dragFrom() === i" [class.over]="dragOver() === i && dragFrom() !== i">
+                    <div class="grip" tabindex="0" [attr.data-photo]="p.media.id"
                       [attr.aria-label]="'Zdjęcie ' + (i + 1) + ' z ' + photos().length + (p.name ? ': ' + p.name : '') + '. Strzałki w lewo i w prawo zmieniają kolejność'"
-                      (dragstart)="dragStart(i, $event)" (dragend)="dragFrom.set(null); dragOver.set(null)"
+                      (pointerdown)="pointerDown(i, $event)" (pointermove)="pointerMove($event)" (pointerup)="pointerUp($event)" (pointercancel)="endDrag()"
+                      (touchmove)="touchMove($event)" (contextmenu)="$event.preventDefault()" (dragstart)="$event.preventDefault()"
                       (keydown.arrowleft)="$event.preventDefault(); shift(p, -1)" (keydown.arrowright)="$event.preventDefault(); shift(p, 1)">
                       <r-thumb [tone]="tone(i)" [placeholder]="p.name" [src]="p.media.url || null" [alt]="p.alt" [label]="i === 0 && photos().length > 1 ? 'Miniatura' : null" ratio="1" radius="var(--radius-md)" />
                     </div>
                     <button type="button" class="r-btn icon ghost sm" (click)="removePhoto(p)" [attr.aria-label]="'Usuń zdjęcie ' + (i + 1) + (p.name ? ': ' + p.name : '')"><r-icon name="trash" [size]="16" /></button>
-                    <label class="r-input" style="margin-top:6px;min-height:40px"><span class="sr-only">Tekst alternatywny zdjęcia {{ i + 1 }}</span><input [(ngModel)]="p.alt" [name]="'alt' + i" placeholder="Opis zdjęcia" (blur)="saveAlt(p)" /></label>
+                    <label class="r-input" style="margin-top:6px;min-height:40px"><span class="sr-only">Tekst alternatywny zdjęcia {{ i + 1 }}</span><input [(ngModel)]="p.alt" [name]="'alt' + i" maxlength="250" placeholder="Opis zdjęcia" /></label>
                   </div>
                 }
                 @if (photos().length < 8) {
@@ -192,7 +203,12 @@ const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszko
                 </div>
                 <p class="t-cap" style="margin-bottom:12px">Godziny dostępności ustawisz w Panelu → Rezerwacje po zapisaniu oferty.</p>
               }
-              <div class="r-field"><label class="r-label" for="desc">Opis</label><div class="r-input area"><textarea id="desc" name="desc" [ngModel]="description()" (ngModelChange)="description.set($event)" placeholder="Opisz stan, wyposażenie i dostawę…"></textarea></div></div>
+              <div class="r-field">
+                <label class="r-label" for="desc">Opis@if (type() === 'SERVICE') { * }</label>
+                <div class="r-input area"><textarea id="desc" name="desc" [attr.aria-describedby]="type() === 'SERVICE' ? 'desc-hint' : null" [ngModel]="description()" (ngModelChange)="description.set($event)"
+                  [placeholder]="type() === 'SERVICE' ? 'Co obejmuje cena, czego potrzebujesz od klienta, ile trwa realizacja…' : 'Opisz stan, wyposażenie i dostawę…'"></textarea></div>
+                @if (type() === 'SERVICE') { <p class="t-cap" id="desc-hint" style="margin-top:4px">Wymagany do publikacji usługi: co najmniej {{ minServiceDescription }} znaków ({{ description().trim().length }}/{{ minServiceDescription }}).</p> }
+              </div>
             }
             @case (3) {
               <h2 class="t-h2" style="margin:8px 0">Publikacja</h2>
@@ -227,17 +243,20 @@ const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszko
     </div>
   `,
 })
-export class OfferWizardPage {
+export class OfferWizardPage implements LeaveGuarded {
   /** Edycja istniejącej oferty: /sprzedawca/oferta/:id/edycja. */
   readonly id = input<string | undefined>(undefined);
   private readonly api = inject(Apis);
   private readonly auth = inject(AuthStore);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly confirm = inject(ConfirmService);
+  private readonly leave = inject(LeaveConfirmation);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
 
   protected readonly conditions = CONDITIONS;
+  protected readonly minServiceDescription = MIN_SERVICE_DESCRIPTION;
   protected readonly paths: { id: VideoPath; label: string; hint: string }[] = [
     { id: 'tiktok', label: 'Wybierz z konta TikTok', hint: 'Filmy z połączonego konta' },
     { id: 'link', label: 'Wklej link do filmu', hint: 'Bez łączenia konta (osadzenie przez oEmbed)' },
@@ -268,6 +287,10 @@ export class OfferWizardPage {
   protected durationMin = 60;
   protected depositPercent = 20;
   protected params: Record<string, string> = {};
+  /** Stan formularza z ostatniego zapisu (albo wczytania); różnica znaczy niezapisane zmiany. */
+  private baseline = '';
+  /** Przeciąganie zdjęcia wskaźnikiem: mysz po przesunięciu o kilka pikseli, dotyk po przytrzymaniu. */
+  private drag: { from: number; pointerId: number; x: number; y: number; active: boolean; timer?: ReturnType<typeof setTimeout> } | null = null;
 
   protected readonly categories = apiResource({ stream: () => this.api.catalog.listCategories() });
   protected readonly attributes = apiResource({ params: () => this.categoryId() || undefined, stream: ({ params }) => this.api.catalog.getAttributes(params) });
@@ -318,36 +341,67 @@ export class OfferWizardPage {
         this.depositPercent = o.service.depositPercent;
       }
       this.params = Object.fromEntries(o.params.map((p) => [p.label, p.value]));
-      this.photos.set(o.photoMediaIds.map((id, i) => ({
-        media: { id, purpose: 'OFFER_PHOTO', status: 'READY', url: o.photoUrls[i] ?? '', variants: {}, altText: null },
+      this.photos.set(o.photos.map((ph) => ({
+        media: { id: ph.mediaId, purpose: 'OFFER_PHOTO', status: 'READY', url: ph.url, variants: {}, altText: ph.altText },
         name: '',
-        alt: '',
+        alt: ph.altText ?? '',
+        savedAlt: ph.altText ?? '',
       })));
+      this.baseline = untracked(() => this.snapshot());
     });
     effect(() => this.video.set(this.existingVideo.value() ?? this.video()));
+    this.baseline = this.snapshot();
+    this.leave.register(this);
+    inject(DestroyRef).onDestroy(() => this.leave.unregister(this));
   }
 
-  /** Zapis szkicu: pierwszy raz POST /offers, potem PATCH; dla usług także PUT /service-details; media PUT /media. */
+  /** Pola zapisywane z oferty. Film pomijamy, bo podpięcie zapisuje się od razu (tiktok-integration). */
+  private snapshot(): string {
+    return JSON.stringify([
+      this.type(), this.title().trim(), this.categoryId(), this.priceText(), this.condition(), this.description(), this.unit(),
+      this.stock, this.area, this.durationMin, this.depositPercent, Object.entries(this.params).filter(([, v]) => v),
+      this.photos().map((p) => [p.media.id, p.alt.trim()]),
+    ]);
+  }
+
+  canLeave(): boolean | Promise<boolean> {
+    if (this.snapshot() === this.baseline) return true;
+    return this.confirm.ask({
+      title: 'Wyjść bez zapisu?', message: 'Zmiany w ofercie nie zostały zapisane. Jeśli wyjdziesz, przepadną.',
+      confirm: 'Wyjdź bez zapisu', cancel: 'Zostań', danger: true,
+    });
+  }
+
+  /** Zamknięcie karty lub odświeżenie: przeglądarka pokaże własne pytanie. */
+  protected beforeUnload(event: BeforeUnloadEvent): void {
+    if (!this.leave.approved && this.snapshot() !== this.baseline) event.preventDefault();
+  }
+
+  /**
+   * Zapis: najpierw zmienione opisy zdjęć (media-service), potem cała oferta jednym POST /offers albo PATCH /offers/{id}
+   * ze stanem, zdjęciami i cennikiem. catalog kopiuje opisy do oferty, więc muszą być zapisane wcześniej.
+   */
   private persist(): Observable<Offer> {
+    const snapshot = this.snapshot();
     const price = pln(parseZloty(this.priceText()) ?? 0);
-    const body = {
+    const product = this.type() === 'PRODUCT';
+    const body: OfferDraftRequest = {
       type: this.type(), title: this.title().trim(), categoryId: this.categoryId() || undefined, price,
-      condition: this.type() === 'PRODUCT' ? this.condition() : undefined, description: this.description(),
+      condition: product ? this.condition() : undefined, description: this.description(),
       params: Object.entries(this.params).filter(([, v]) => v).map(([label, value]) => ({ label, value })),
+      stock: product ? Number(this.stock) : undefined,
+      media: { photoMediaIds: this.photos().map((p) => p.media.id), videoId: this.video()?.id ?? null },
+      service: product ? undefined
+        : { priceFrom: price, unit: this.unit(), area: this.area, durationMin: Number(this.durationMin), depositPercent: Number(this.depositPercent) },
     };
+    const changedAlts = this.photos().filter((p) => p.alt.trim() !== p.savedAlt);
+    const alts = changedAlts.length
+      ? forkJoin(changedAlts.map((p) => this.api.media.updateMedia(p.media.id, p.alt.trim()).pipe(tap(() => (p.savedAlt = p.alt.trim())))))
+      : of([]);
     const id = this.draftId();
-    const save = id ? this.api.catalog.updateOffer(id, body) : this.api.catalog.createOffer(body);
-    return save.pipe(
-      tap((o) => this.draftId.set(o.id)),
-      switchMap((o) =>
-        forkJoin([
-          this.api.catalog.setMedia(o.id, { photoMediaIds: this.photos().map((p) => p.media.id), videoId: this.video()?.id ?? null }),
-          this.type() === 'SERVICE'
-            ? this.api.catalog.setServiceDetails(o.id, { priceFrom: price, unit: this.unit(), area: this.area, durationMin: Number(this.durationMin), depositPercent: Number(this.depositPercent) })
-            : of(o),
-          this.type() === 'PRODUCT' && id ? this.api.catalog.updateStock(o.id, Number(this.stock)) : of(null),
-        ]).pipe(switchMap(() => of(o))),
-      ),
+    return alts.pipe(
+      switchMap(() => (id ? this.api.catalog.updateOffer(id, body) : this.api.catalog.createOffer(body))),
+      tap((o) => (this.draftId.set(o.id), (this.baseline = snapshot))),
     );
   }
 
@@ -405,29 +459,70 @@ export class OfferWizardPage {
     // Po kolei, żeby zdjęcia ułożyły się w kolejności wyboru; błąd jednego pliku nie zatrzymuje pozostałych.
     from(files)
       .pipe(concatMap((file) => this.api.media.upload(file, 'OFFER_PHOTO').pipe(
-        tap((media) => this.photos.update((p) => [...p, { media, name: file.name, alt: '' }])),
+        tap((media) => this.photos.update((p) => [...p, { media, name: file.name, alt: '', savedAlt: '' }])),
         catchError((e) => (this.toast.error(e), EMPTY)),
       )))
       .subscribe();
   }
 
-  protected saveAlt(p: Photo): void {
-    if (p.alt.trim()) this.api.media.updateMedia(p.media.id, p.alt.trim()).subscribe({ error: (e) => this.toast.error(e) });
-  }
-
-  protected dragStart(i: number, event: DragEvent): void {
-    this.dragFrom.set(i);
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', String(i));
+  /**
+   * Przeciąganie na zdarzeniach wskaźnika zamiast HTML5 drag and drop: działa tak samo myszą i dotykiem.
+   * Dotyk zaczyna przeciąganie po przytrzymaniu, żeby przesunięcie palcem nadal przewijało stronę.
+   */
+  protected pointerDown(from: number, event: PointerEvent): void {
+    if (event.button !== 0 || this.drag) return;
+    if (event.pointerType === 'mouse') event.preventDefault();
+    try {
+      (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    } catch {
+      // Wskaźnik już nieaktywny (albo zdarzenie syntetyczne): przeciąganie działa dalej bez przechwycenia.
     }
+    this.drag = { from, pointerId: event.pointerId, x: event.clientX, y: event.clientY, active: false };
+    if (event.pointerType === 'touch') this.drag.timer = setTimeout(() => this.startDrag(), 300);
   }
 
-  protected drop(to: number): void {
-    const from = this.dragFrom();
+  protected pointerMove(event: PointerEvent): void {
+    const d = this.drag;
+    if (!d || d.pointerId !== event.pointerId) return;
+    if (!d.active) {
+      const distance = Math.hypot(event.clientX - d.x, event.clientY - d.y);
+      if (event.pointerType === 'touch') {
+        if (distance > 8) this.endDrag();
+      } else if (distance > 5) {
+        this.startDrag();
+      }
+      return;
+    }
+    const tile = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('.photos .photo[data-index]');
+    this.dragOver.set(tile && this.host.nativeElement.contains(tile) ? Number(tile.dataset['index']) : null);
+  }
+
+  protected pointerUp(event: PointerEvent): void {
+    const d = this.drag;
+    if (!d || d.pointerId !== event.pointerId) return;
+    const to = this.dragOver();
+    const moved = d.active && to !== null && this.move(d.from, to);
+    this.endDrag();
+    if (moved) (event.currentTarget as HTMLElement).blur();
+  }
+
+  /** Po rozpoczęciu przeciągania palec nie przewija strony. */
+  protected touchMove(event: TouchEvent): void {
+    if (this.drag?.active) event.preventDefault();
+  }
+
+  protected endDrag(): void {
+    clearTimeout(this.drag?.timer);
+    this.drag = null;
     this.dragFrom.set(null);
     this.dragOver.set(null);
-    if (from !== null) this.move(from, to);
+  }
+
+  private startDrag(): void {
+    if (!this.drag) return;
+    this.drag.active = true;
+    this.dragFrom.set(this.drag.from);
+    this.dragOver.set(this.drag.from);
   }
 
   /**
@@ -440,7 +535,7 @@ export class OfferWizardPage {
     afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(`[data-photo="${p.media.id}"]`)?.focus(), { injector: this.injector });
   }
 
-  /** Nowa kolejność trafia do oferty przy najbliższym zapisie (PUT /media). */
+  /** Nowa kolejność trafia do oferty przy najbliższym zapisie. */
   private move(from: number, to: number): boolean {
     const list = this.photos();
     if (from === to || to < 0 || to >= list.length) return false;
@@ -450,7 +545,7 @@ export class OfferWizardPage {
     return true;
   }
 
-  /** Zdjęcie znika z oferty przy najbliższym zapisie (PUT /media). Pliku nie kasujemy od razu, bo do zapisu oferta nadal go pokazuje. */
+  /** Zdjęcie znika z oferty przy najbliższym zapisie. Pliku nie kasujemy od razu, bo do zapisu oferta nadal go pokazuje. */
   protected removePhoto(p: Photo): void {
     this.photos.update((list) => list.filter((x) => x !== p));
   }

@@ -34,7 +34,7 @@ const ch = (id: string) => CHANNELS.find((c) => c.id === id)!;
 function offer(o: Partial<Offer> & Pick<Offer, 'id' | 'title' | 'type' | 'price' | 'tone' | 'placeholder' | 'location'> & { channelId: string }): Offer {
   const channel = ch(o.channelId);
   return {
-    status: 'PUBLISHED', description: '', categoryId: 'cat-el', categoryPath: [], params: [], tags: [], photoUrls: [], photoMediaIds: [],
+    status: 'PUBLISHED', description: '', categoryId: 'cat-el', categoryPath: [], params: [], tags: [], photoUrls: [], photos: [],
     questionsCount: 0, createdAt: hoursAgo(48), condition: null, priceUnit: null, videoDurationSec: null, thumbnailUrl: null,
     nextSlot: null, delivery: null, service: null, stock: null, videoId: null,
     ...o,

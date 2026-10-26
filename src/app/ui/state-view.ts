@@ -39,9 +39,9 @@ import { Icon, IconName } from './icon';
     } @else if (res().status() === 'error') {
       <div class="box" role="alert">
         <span class="ico"><r-icon [name]="error()?.notImplemented ? 'tool' : 'flag'" /></span>
-        <h2 class="t-h3">{{ error()?.title }}</h2>
+        <h2 class="t-h3">{{ error()?.status === 404 ? (notFoundTitle() ?? error()?.title) : error()?.title }}</h2>
         <p class="t-cap">{{ error()?.detail }}</p>
-        @if (!error()?.notImplemented) { <button type="button" class="r-btn sm secondary" (click)="res().reload()">Spróbuj ponownie</button> }
+        @if (!error()?.notImplemented && error()?.status !== 404) { <button type="button" class="r-btn sm secondary" (click)="res().reload()">Spróbuj ponownie</button> }
       </div>
     } @else if (isEmpty()) {
       <div class="box">
@@ -57,6 +57,8 @@ export class StateView {
   readonly res = input.required<ResourceRef<unknown>>();
   readonly skeleton = input<'grid' | 'list'>('list');
   readonly emptyTitle = input('Nic tu jeszcze nie ma');
+  /** Tytuł dla 404 (np. „Nie znaleźliśmy tej oferty”); ponowienie nic by nie zmieniło, więc bez przycisku. */
+  readonly notFoundTitle = input<string | null>(null);
   readonly emptyText = input<string | null>(null);
   readonly emptyIcon = input<IconName>('box');
 

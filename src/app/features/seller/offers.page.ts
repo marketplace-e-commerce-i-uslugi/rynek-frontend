@@ -5,6 +5,7 @@ import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { MyOffer, OfferStatus } from '../../core/api/models';
 import { CompactPipe, MoneyPipe, PriceFromPipe } from '../../core/format/format.pipes';
+import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../ui/icon';
 import { Sheet } from '../../ui/sheet';
@@ -63,6 +64,7 @@ export class SellerOffersPage {
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly confirm = inject(ConfirmService);
   protected readonly statuses: { label: string; value: OfferStatus | null }[] = [{ label: 'Wszystkie', value: null }, { label: 'Aktywne', value: 'PUBLISHED' }, { label: 'Szkice', value: 'DRAFT' }, { label: 'Wstrzymane', value: 'PAUSED' }];
   protected readonly status = signal<OfferStatus | null>(null);
   protected readonly stockFor = signal<MyOffer | null>(null);
@@ -86,12 +88,12 @@ export class SellerOffersPage {
   }
 
   protected duplicate(o: MyOffer): void {
-    this.api.catalog.duplicate(o.id).subscribe({ next: (copy) => void this.router.navigate(['/sprzedawca/oferta', copy.id, 'edycja']), error: (e) => this.toast.error(e) });
+    this.api.catalog.duplicate(o.id).subscribe({ next: (copy) => (this.toast.show('Kopia zapisana jako szkic'), void this.router.navigate(['/sprzedawca/oferta', copy.id, 'edycja'])), error: (e) => this.toast.error(e) });
   }
 
-  protected remove(o: MyOffer): void {
-    if (!confirm(`Usunąć ofertę „${o.title}”?`)) return;
-    this.api.catalog.deleteOffer(o.id).subscribe(this.done('Oferta usunięta'));
+  protected async remove(o: MyOffer): Promise<void> {
+    const ok = await this.confirm.ask({ title: 'Usunąć ofertę?', message: `„${o.title}” zniknie z kanału i wyników. Tego nie da się cofnąć.`, confirm: 'Usuń', danger: true });
+    if (ok) this.api.catalog.deleteOffer(o.id).subscribe(this.done('Oferta usunięta'));
   }
 
   protected saveStock(o: MyOffer): void {

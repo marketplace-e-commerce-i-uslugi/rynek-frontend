@@ -35,7 +35,7 @@ type Tab = 'oferty' | 'filmy' | 'opinie' | 'o-nas';
   `,
   template: `
     <div class="page">
-      <r-state [res]="channel" emptyTitle="Nie znaleźliśmy tego kanału">
+      <r-state [res]="channel" notFoundTitle="Nie znaleźliśmy tego kanału">
         @if (channel.value(); as c) {
           <r-channel-header [channel]="c" [own]="own()" (followToggle)="toggleFollow()" (bellToggle)="toggleBell()" (message)="message()" />
 

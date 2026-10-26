@@ -1,9 +1,18 @@
-import type { CursorPage, MyOffer, Offer, QualityScore, Video } from '../../api/models';
+import type { CursorPage, MyOffer, Offer, OfferDraftRequest, QualityScore, Video } from '../../api/models';
 import { pln } from '../../format/format';
 import { toCard } from '../mock-db';
 import { MockHttpError, route } from '../mock-registry';
 
 const page = <T>(items: T[]): CursorPage<T> => ({ items, nextCursor: null });
+
+/** Pola kreatora zapisywane jednym żądaniem (stock, media, service), jak w catalog-service. */
+function applyDraft(offer: Offer, body: OfferDraftRequest | undefined): void {
+  const { stock, media, service, ...fields } = body ?? {};
+  Object.assign(offer, fields);
+  if (stock !== undefined) offer.stock = stock;
+  if (media) Object.assign(offer, { photos: media.photoMediaIds.map((mediaId) => ({ mediaId, url: '', altText: null })), videoId: media.videoId ?? null });
+  if (service) Object.assign(offer, { service, price: service.priceFrom, priceUnit: service.unit });
+}
 
 function myOffer(o: Offer): MyOffer {
   return { id: o.id, title: o.title || 'Szkic bez tytułu', status: o.status, price: o.price, priceUnit: o.priceUnit, stock: o.stock, views: 0, type: o.type, thumbnailUrl: o.photoUrls[0] ?? null, tone: o.tone };
@@ -21,10 +30,11 @@ export const CATALOG_MOCKS = [
     const offer: Offer = {
       id: db.nextId('of'), status: 'DRAFT', type: body?.type ?? 'PRODUCT', title: body?.title ?? '', price: body?.price ?? pln(0),
       condition: body?.condition ?? 'Nowy', description: body?.description ?? '', categoryId: body?.categoryId ?? 'cat-el', categoryPath: [],
-      params: [], tags: [], photoUrls: [], photoMediaIds: [], questionsCount: 0, createdAt: new Date().toISOString(), tone: 1, placeholder: 'Nowa oferta',
+      params: [], tags: [], photoUrls: [], photos: [], questionsCount: 0, createdAt: new Date().toISOString(), tone: 1, placeholder: 'Nowa oferta',
       location: db.preferences.location ?? 'Warszawa', rating: owner.rating,
       channel: { id: owner.id, handle: owner.handle, name: owner.name, verified: owner.verified },
     };
+    applyDraft(offer, body);
     db.offers = [...db.offers, offer];
     db.myOffers = [myOffer(offer), ...db.myOffers];
     return offer;
@@ -37,13 +47,13 @@ export const CATALOG_MOCKS = [
   route('catalog', 'PATCH', '/api/v1/offers/{offerId}', ({ db, params, body }) => {
     const offer = db.offerById(params['offerId']);
     if (!offer) throw new MockHttpError(404, 'Ta oferta nie istnieje.');
-    Object.assign(offer, body);
+    applyDraft(offer, body);
     db.myOffers = db.myOffers.map((m) => (m.id === offer.id ? myOffer(offer) : m));
     return offer;
   }),
   route('catalog', 'PUT', '/api/v1/offers/{offerId}/media', ({ db, params, body }) => {
     const offer = db.offerById(params['offerId']);
-    if (offer) Object.assign(offer, { photoMediaIds: body?.photoMediaIds ?? offer.photoMediaIds, videoId: body?.videoId ?? offer.videoId });
+    if (offer && body) applyDraft(offer, { media: body });
     return offer;
   }),
   route('catalog', 'PUT', '/api/v1/offers/{offerId}/service-details', ({ db, params, body }) => {

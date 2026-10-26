@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 import { authGuard, sellerGuard } from './core/auth/guards';
+import { unsavedChangesGuard } from './core/unsaved-changes.guard';
 import { FocusLayout } from './layout/focus-layout';
 import { Shell } from './layout/shell';
 
@@ -57,8 +58,8 @@ export const routes: Routes = [
     children: [
       { path: '', title: 'Panel sprzedawcy — Rynek', loadComponent: () => import('./features/seller/overview.page').then((m) => m.SellerOverviewPage) },
       { path: 'oferty', title: 'Moje oferty — Rynek', loadComponent: () => import('./features/seller/offers.page').then((m) => m.SellerOffersPage) },
-      { path: 'oferta/nowa', title: 'Nowa oferta — Rynek', loadComponent: () => import('./features/seller/offer-wizard.page').then((m) => m.OfferWizardPage) },
-      { path: 'oferta/:id/edycja', title: 'Edycja oferty — Rynek', loadComponent: () => import('./features/seller/offer-wizard.page').then((m) => m.OfferWizardPage) },
+      { path: 'oferta/nowa', title: 'Nowa oferta — Rynek', canDeactivate: [unsavedChangesGuard], loadComponent: () => import('./features/seller/offer-wizard.page').then((m) => m.OfferWizardPage) },
+      { path: 'oferta/:id/edycja', title: 'Edycja oferty — Rynek', canDeactivate: [unsavedChangesGuard], loadComponent: () => import('./features/seller/offer-wizard.page').then((m) => m.OfferWizardPage) },
       { path: 'zamowienia', title: 'Zamówienia — Rynek', loadComponent: () => import('./features/seller/seller-orders.page').then((m) => m.SellerOrdersPage) },
       { path: 'rezerwacje', title: 'Rezerwacje — Rynek', loadComponent: () => import('./features/seller/seller-bookings.page').then((m) => m.SellerBookingsPage) },
       { path: 'filmy', title: 'Filmy — Rynek', loadComponent: () => import('./features/seller/videos.page').then((m) => m.SellerVideosPage) },

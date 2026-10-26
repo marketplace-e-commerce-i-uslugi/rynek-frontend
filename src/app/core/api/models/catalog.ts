@@ -50,13 +50,19 @@ export interface Offer extends OfferCard {
   tags: string[];
   stock?: number | null;
   photoUrls: string[];
-  /** Te same zdjęcia co photoUrls, w tej samej kolejności; kreator edytuje je po mediaId. */
-  photoMediaIds: Id[];
+  /** Te same zdjęcia co photoUrls, w tej samej kolejności, z mediaId (kreator) i tekstem alternatywnym. */
+  photos: OfferPhoto[];
   videoId?: Id | null;
   delivery?: { fromPrice: Money; eta: string } | null;
   service?: ServiceDetails | null;
   questionsCount: number;
   createdAt: IsoDateTime;
+}
+
+export interface OfferPhoto {
+  mediaId: Id;
+  url: string;
+  altText: string | null;
 }
 
 export interface ServiceDetails {
@@ -75,6 +81,10 @@ export interface OfferDraftRequest {
   condition?: OfferCondition;
   description?: string;
   params?: OfferParam[];
+  /** Pola z PATCH /stock, PUT /media i PUT /service-details zapisane w tej samej transakcji (kreator). */
+  stock?: number;
+  media?: OfferMediaRequest;
+  service?: ServiceDetails;
 }
 
 export interface OfferMediaRequest {

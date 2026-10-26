@@ -5,6 +5,7 @@ import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { BusinessDetails } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
+import { bannerProblem, readImageSize } from '../../core/image-size';
 import { ToastService } from '../../core/toast.service';
 import { StateView } from '../../ui/state-view';
 
@@ -40,10 +41,10 @@ import { StateView } from '../../ui/state-view';
 
           <div class="r-card" style="margin-top:12px">
             <h2 class="t-h3">Awatar i baner</h2>
-            <p class="t-cap">Awatar kwadratowy, baner min. 1920×320.</p>
+            <p class="t-cap" id="banner-hint">Awatar kwadratowy, baner min. 1920×320 px i co najmniej trzy razy szerszy niż wysoki.</p>
             <div class="row wrap-row" style="margin-top:8px">
               <label class="r-btn sm secondary" style="cursor:pointer">Zmień awatar<input type="file" accept="image/*" class="sr-only" (change)="upload($event, 'AVATAR')" /></label>
-              <label class="r-btn sm secondary" style="cursor:pointer">Zmień baner<input type="file" accept="image/*" class="sr-only" (change)="upload($event, 'BANNER')" /></label>
+              <label class="r-btn sm secondary" style="cursor:pointer">Zmień baner<input type="file" accept="image/*" class="sr-only" aria-describedby="banner-hint" (change)="upload($event, 'BANNER')" /></label>
             </div>
           </div>
 
@@ -127,9 +128,19 @@ export class ChannelSettingsPage {
     this.api.channel.setBusinessDetails(this.channelId()!, this.business()).subscribe({ next: () => this.toast.show('Dane firmy zapisane'), error: (e) => this.toast.error(e) });
   }
 
-  protected upload(event: Event, purpose: 'AVATAR' | 'BANNER'): void {
-    const file = (event.target as HTMLInputElement).files?.[0];
+  protected async upload(event: Event, purpose: 'AVATAR' | 'BANNER'): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
     if (!file) return;
+    if (purpose === 'BANNER') {
+      const size = await readImageSize(file);
+      const problem = size && bannerProblem(size);
+      if (problem) {
+        this.toast.show(problem, 'error');
+        return;
+      }
+    }
     this.api.media.upload(file, purpose)
       .pipe(switchMap((m) => (purpose === 'AVATAR' ? this.api.channel.setAvatar(this.channelId()!, m.id) : this.api.channel.setBanner(this.channelId()!, m.id))))
       .subscribe({ next: () => this.toast.show(purpose === 'AVATAR' ? 'Awatar zmieniony' : 'Baner zmieniony'), error: (e) => this.toast.error(e) });

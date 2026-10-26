@@ -5,6 +5,8 @@ import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Order, OrderStatus } from '../../core/api/models';
 import { DateTimePipe, MoneyPipe, ShortDatePipe } from '../../core/format/format.pipes';
+import { ConfirmService } from '../../core/confirm.service';
+import { formatMoney } from '../../core/format/format';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../ui/icon';
 import { Sheet } from '../../ui/sheet';
@@ -74,6 +76,7 @@ import { statusClass } from '../profile/status';
 export class SellerOrdersPage {
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
   protected readonly statuses: { label: string; value: OrderStatus | null }[] = [{ label: 'Wszystkie', value: null }, { label: 'Do wysłania', value: 'Do wysłania' }, { label: 'W drodze', value: 'W drodze' }, { label: 'Zrealizowane', value: 'Zrealizowane' }];
   protected readonly carriers = ['InPost', 'DPD', 'DHL', 'Poczta Polska'];
   protected readonly status = signal<OrderStatus | null>(null);
@@ -113,9 +116,9 @@ export class SellerOrdersPage {
     this.api.shipping.getLabel(shipmentId).subscribe({ next: (res) => this.download(res.body, `etykieta-${shipmentId}`), error: (e) => this.toast.error(e) });
   }
 
-  protected refund(o: Order): void {
-    if (!confirm(`Zwrócić kupującemu ${o.total.amount / 100} zł za ${o.number}?`)) return;
-    this.api.payment.refund(o.paymentId ?? `pay-${o.id}`, o.total).subscribe({ next: () => this.toast.show('Zlecono zwrot środków'), error: (e) => this.toast.error(e) });
+  protected async refund(o: Order): Promise<void> {
+    const ok = await this.confirm.ask({ title: 'Zwrócić środki?', message: `Kupujący dostanie ${formatMoney(o.total)} za ${o.number}.`, confirm: 'Zwróć środki', danger: true });
+    if (ok) this.api.payment.refund(o.paymentId ?? `pay-${o.id}`, o.total).subscribe({ next: () => this.toast.show('Zlecono zwrot środków'), error: (e) => this.toast.error(e) });
   }
 
   private download(blob: Blob | null, name: string): void {

@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { apiResource } from '../../core/api/api-resource';
@@ -35,6 +35,13 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
     .media { margin: 0 -16px; position: relative; }
     .media iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; border-radius: inherit; }
     @media (min-width: 900px) { .media { margin: 0; } }
+    .slides { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; border-radius: var(--radius-lg); }
+    .slides::-webkit-scrollbar { display: none; }
+    .slides:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+    .slide { flex: 0 0 100%; scroll-snap-align: start; }
+    .nav { position: absolute; top: 50%; transform: translateY(-50%); background: var(--surface-raised); box-shadow: var(--shadow-card); }
+    .nav.prev { left: 8px; } .nav.next { right: 8px; }
+    .nav.prev r-icon { transform: rotate(180deg); }
     .status-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
     .price-lg { font: 800 28px/34px var(--font-sans); }
     .q { display: flex; gap: 8px; align-items: flex-start; margin-top: 12px; }
@@ -53,16 +60,34 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
   `,
   template: `
     <div class="page">
-      <r-state [res]="offerRes" emptyTitle="Nie znaleźliśmy tej oferty">
+      <r-state [res]="offerRes" notFoundTitle="Nie znaleźliśmy tej oferty">
         @if (offerRes.value(); as o) {
           <div class="two-col">
             <div>
+              @let embed = video.value()?.embedUrl | embedUrl;
+              @let slideCount = o.photos.length + (embed ? 1 : 0);
               <div class="media">
-                @if ((video.value()?.embedUrl | embedUrl); as safe) {
-                  <div [class]="'r-thumb m' + o.tone"><iframe [src]="safe" [title]="'Film: ' + o.title" allow="encrypted-media; picture-in-picture" loading="lazy"></iframe></div>
-                } @else {
-                  <r-thumb [tone]="o.tone" [placeholder]="video.value() ? 'Wideo: ' + video.value()!.title : o.placeholder" [src]="o.photoUrls[0]" [alt]="o.title"
-                    [video]="!!o.videoId" [label]="o.photoUrls.length > 1 ? '1/' + o.photoUrls.length : (o.videoId ? null : 'Zdjęcie')" [durationSec]="video.value()?.durationSec ?? o.videoDurationSec" />
+                <div class="slides" #slides (scroll)="onSlidesScroll(slides)" [attr.tabindex]="slideCount > 1 ? 0 : null"
+                  role="region" aria-roledescription="galeria" [attr.aria-label]="'Galeria oferty, ' + slideCount + ' ' + (slideCount | plural: 'element' : 'elementy' : 'elementów')">
+                  @if (embed) {
+                    <div class="slide"><div [class]="'r-thumb m' + o.tone"><iframe [src]="embed" [title]="'Film: ' + o.title" allow="encrypted-media; picture-in-picture" loading="lazy"></iframe></div></div>
+                  }
+                  @for (ph of o.photos; track $index; let i = $index) {
+                    <div class="slide" [attr.aria-label]="'Zdjęcie ' + (i + 1) + ' z ' + o.photos.length">
+                      <r-thumb [tone]="o.tone" [placeholder]="o.placeholder" [src]="ph.url" [alt]="ph.altText || o.title"
+                        [video]="i === 0 && !embed && !!o.videoId" [durationSec]="i === 0 && !embed ? (video.value()?.durationSec ?? o.videoDurationSec) : null" />
+                    </div>
+                  } @empty {
+                    @if (!embed) {
+                      <div class="slide"><r-thumb [tone]="o.tone" [placeholder]="video.value() ? 'Wideo: ' + video.value()!.title : o.placeholder" [video]="!!o.videoId"
+                        [label]="o.videoId ? null : 'Zdjęcie'" [durationSec]="video.value()?.durationSec ?? o.videoDurationSec" /></div>
+                    }
+                  }
+                </div>
+                @if (slideCount > 1) {
+                  <span class="r-badge br" aria-hidden="true">{{ slide() + 1 }}/{{ slideCount }}</span>
+                  @if (slide() > 0) { <button type="button" class="r-btn icon sm nav prev" (click)="goToSlide(slides, slide() - 1)" aria-label="Poprzednie zdjęcie"><r-icon name="chevron" [size]="20" /></button> }
+                  @if (slide() < slideCount - 1) { <button type="button" class="r-btn icon sm nav next" (click)="goToSlide(slides, slide() + 1)" aria-label="Następne zdjęcie"><r-icon name="chevron" [size]="20" /></button> }
                 }
               </div>
 
@@ -283,6 +308,9 @@ export class OfferPage {
   protected readonly reportReasons = ['Oszustwo lub podróbka', 'Zabroniony produkt lub usługa', 'Niezgodny opis lub zdjęcia', 'Spam', 'Inny powód'];
   protected readonly saved = signal(false);
   protected readonly liked = signal(false);
+  /** Bieżący slajd galerii (film i zdjęcia); liczony z przewinięcia, więc działa też przy przesuwaniu palcem. */
+  protected readonly slide = signal(0);
+  private readonly slides = viewChild<ElementRef<HTMLElement>>('slides');
   protected readonly editing = signal<string | null>(null);
   protected readonly answering = signal<string | null>(null);
   protected readonly month = signal(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
@@ -296,10 +324,11 @@ export class OfferPage {
   protected readonly video = apiResource({ params: () => this.offer()?.videoId ?? undefined, stream: ({ params }) => this.api.tiktok.getVideo(params) });
   protected readonly channel = apiResource({ params: () => this.offer()?.channel.id, stream: ({ params }) => this.api.channel.getChannel(params) });
   protected readonly about = apiResource({ params: () => this.offer()?.channel.id, stream: ({ params }) => this.api.channel.getAbout(params) });
-  protected readonly questions = apiResource({ params: () => ({ id: this.id(), sort: this.qSort() }), stream: ({ params }) => this.api.engagement.listQuestions(params.id, params.sort) });
+  /** Pytania i „Następne” tylko dla istniejącej oferty: usunięta daje 404 i nie ma o co pytać engagement ani feed. */
+  protected readonly questions = apiResource({ params: () => (this.offer() ? { id: this.id(), sort: this.qSort() } : undefined), stream: ({ params }) => this.api.engagement.listQuestions(params.id, params.sort) });
   protected readonly reviews = apiResource({ params: () => (this.tab() === 'opinie' ? this.offer()?.channel.id : undefined), stream: ({ params }) => this.api.engagement.listReviews(params) });
   protected readonly ratingSummary = apiResource({ params: () => (this.tab() === 'opinie' ? this.offer()?.channel.id : undefined), stream: ({ params }) => this.api.engagement.getRatingSummary(params) });
-  protected readonly related = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.feed.getRelatedOffers(params) });
+  protected readonly related = apiResource({ params: () => (this.offer() ? this.id() : undefined), stream: ({ params }) => this.api.feed.getRelatedOffers(params) });
   protected readonly shipping = apiResource({
     params: () => (this.offer()?.type === 'PRODUCT' ? this.id() : undefined),
     stream: ({ params }) => this.api.shipping.listShippingMethods([params]),
@@ -332,6 +361,9 @@ export class OfferPage {
     effect(() => {
       const o = this.offer();
       if (!o) return;
+      // Inna oferta w tym samym komponencie: galeria wraca na początek.
+      this.slide.set(0);
+      untracked(() => this.slides()?.nativeElement.scrollTo({ left: 0 }));
       this.api.feed.recordEvents([{ type: 'VIEW', offerId: o.id }]).subscribe({ error: () => undefined });
       this.api.analytics.recordEvents([{ type: 'OFFER_VIEW', offerId: o.id, at: new Date().toISOString() }]).subscribe({ error: () => undefined });
     });
@@ -372,6 +404,14 @@ export class OfferPage {
       event.preventDefault();
       this.toast.show('Sprzedawca nie udostępnił numeru telefonu. Napisz wiadomość.', 'info');
     }
+  }
+
+  protected onSlidesScroll(el: HTMLElement): void {
+    this.slide.set(el.clientWidth ? Math.round(el.scrollLeft / el.clientWidth) : 0);
+  }
+
+  protected goToSlide(el: HTMLElement, i: number): void {
+    el.scrollTo({ left: i * el.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
 
   protected toggleSave(): void {
