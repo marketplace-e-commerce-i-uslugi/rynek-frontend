@@ -47,7 +47,7 @@ import { statusClass } from '../profile/status';
                 <button type="button" class="r-btn sm ghost" (click)="label(o.shipmentId)">Pobierz etykietę</button>
                 <button type="button" class="r-btn sm ghost" (click)="track.set(track() === o.shipmentId ? null : o.shipmentId)">Śledzenie</button>
               }
-              @if (o.status !== 'Anulowane') { <button type="button" class="r-btn sm danger" (click)="refund(o)">Zwróć środki</button> }
+              @if (o.status !== 'Anulowane' && o.status !== 'Oczekuje na płatność') { <button type="button" class="r-btn sm danger" style="margin-left:auto" (click)="refund(o)">Zwróć środki</button> }
             </div>
             @if (track() && track() === o.shipmentId) {
               <ol class="tl">@for (e of tracking.value() ?? []; track e.at) { <li class="t-cap"><b style="color:var(--ink)">{{ e.status }}</b> · {{ e.at | dateTime }}@if (e.location) { · {{ e.location }} }</li> }</ol>
@@ -77,7 +77,7 @@ export class SellerOrdersPage {
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
-  protected readonly statuses: { label: string; value: OrderStatus | null }[] = [{ label: 'Wszystkie', value: null }, { label: 'Do wysłania', value: 'Do wysłania' }, { label: 'W drodze', value: 'W drodze' }, { label: 'Zrealizowane', value: 'Zrealizowane' }];
+  protected readonly statuses: { label: string; value: OrderStatus | null }[] = [{ label: 'Wszystkie', value: null }, { label: 'Do zapłaty', value: 'Oczekuje na płatność' }, { label: 'Do wysłania', value: 'Do wysłania' }, { label: 'W drodze', value: 'W drodze' }, { label: 'Zrealizowane', value: 'Zrealizowane' }];
   protected readonly carriers = ['InPost', 'DPD', 'DHL', 'Poczta Polska'];
   protected readonly status = signal<OrderStatus | null>(null);
   protected readonly shipFor = signal<Order | null>(null);

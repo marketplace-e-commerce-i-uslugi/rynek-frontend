@@ -5,6 +5,7 @@ import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Order, OrderStatus } from '../../core/api/models';
 import { DateTimePipe, MoneyPipe, ShortDatePipe } from '../../core/format/format.pipes';
+import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../ui/icon';
 import { PageHeader } from '../../ui/page-header';
@@ -51,7 +52,20 @@ import { statusClass } from './status';
             </div>
             @if (open() === o.id) {
               <div style="margin-top:10px">
-                <div class="t-over">Historia</div>
+                <div class="t-over">Pozycje</div>
+                @for (l of o.lines; track l.offerId) { <div class="row"><span class="grow">{{ l.title }} × {{ l.quantity }}</span>{{ l.unitPrice | money }}</div> }
+                @if (o.shippingTotal) { <div class="row"><span class="grow muted">Dostawa</span>{{ o.shippingTotal | money }}</div> }
+                <div class="row"><b class="grow">Razem</b><b>{{ o.total | money }}</b></div>
+                @if (o.shipping) {
+                  <div class="t-over" style="margin-top:10px">Dostawa</div>
+                  <div>{{ o.shipping.name }}@if (o.shipping.pickupPoint) { · {{ o.shipping.pickupPoint }} }</div>
+                  @if (o.trackingNumber) { <div class="t-cap">Numer przesyłki: {{ o.trackingNumber }}</div> }
+                }
+                @if (o.shippingAddress; as a) {
+                  <div class="t-over" style="margin-top:10px">Adres</div>
+                  <div class="t-cap" style="color:var(--ink)">{{ a.fullName }} · {{ a.phone }}<br />{{ a.street }}, {{ a.postalCode }} {{ a.city }}</div>
+                }
+                <div class="t-over" style="margin-top:10px">Historia</div>
                 <ol class="timeline">
                   @for (t of timeline.value() ?? []; track t.status) { <li><r-icon name="check" [size]="16" tone="brandc" /><b>{{ t.status }}</b><span class="t-cap">{{ t.at | dateTime }}</span></li> }
                 </ol>
@@ -91,8 +105,9 @@ import { statusClass } from './status';
 export class OrdersPage {
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
   protected readonly statuses: { label: string; value: OrderStatus | null }[] = [
-    { label: 'Wszystkie', value: null }, { label: 'Do wysłania', value: 'Do wysłania' }, { label: 'W drodze', value: 'W drodze' }, { label: 'Zrealizowane', value: 'Zrealizowane' },
+    { label: 'Wszystkie', value: null }, { label: 'Do zapłaty', value: 'Oczekuje na płatność' }, { label: 'Do wysłania', value: 'Do wysłania' }, { label: 'W drodze', value: 'W drodze' }, { label: 'Zrealizowane', value: 'Zrealizowane' },
   ];
   protected readonly status = signal<OrderStatus | null>(null);
   protected readonly open = signal<string | null>(null);
@@ -112,7 +127,9 @@ export class OrdersPage {
     this.open.set(this.open() === o.id ? null : o.id);
   }
 
-  protected cancel(o: Order): void {
+  protected async cancel(o: Order): Promise<void> {
+    const ok = await this.confirm.ask({ title: `Anulować zamówienie ${o.number}?`, message: 'Sprzedawca nie wyśle paczki, a produkty wrócą do sprzedaży.', confirm: 'Anuluj zamówienie', danger: true });
+    if (!ok) return;
     this.api.order.cancelOrder(o.id).subscribe({ next: () => (this.toast.show(`Zamówienie ${o.number} anulowane`), this.orders.reload()), error: (e) => this.toast.error(e) });
   }
 

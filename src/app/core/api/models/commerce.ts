@@ -10,6 +10,11 @@ export interface CartItem {
   quantity: number;
   tone: 1 | 2 | 3 | 4;
   placeholder: string;
+  thumbnailUrl?: string | null;
+  /** false: oferta wstrzymana albo zapas mniejszy niż ilość; pozycja nie liczy się do sumy i nie trafi do zamówienia. */
+  available?: boolean;
+  /** Sztuki dostępne w ofercie (null = bez limitu). */
+  maxQuantity?: number | null;
 }
 
 export interface CartSellerGroup {
@@ -83,6 +88,10 @@ export interface Order {
   shipmentId?: Id | null;
   paymentId?: Id | null;
   reviewed?: boolean;
+  itemsTotal?: Money;
+  shippingTotal?: Money;
+  shipping?: { methodId: string; name: string; pickupPointId?: string | null; pickupPoint?: string | null } | null;
+  trackingNumber?: string | null;
 }
 
 export interface OrderTimelineEntry {
@@ -95,6 +104,9 @@ export interface CreateOrderRequest {
   offerId?: Id;
   quantity?: number;
   addressId: Id;
+  /** Tylko BUY_NOW; przy CART dostawa jest wybrana w koszyku. */
+  shippingMethodId?: string;
+  pickupPointId?: string | null;
 }
 
 /* ---------- payment-service ---------- */

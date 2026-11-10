@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { switchMap } from 'rxjs';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
@@ -21,7 +21,7 @@ import { PaymentStep } from './payment-step';
  */
 @Component({
   selector: 'r-checkout-page',
-  imports: [FormsModule, PageHeader, StateView, Thumb, PaymentStep, MoneyPipe],
+  imports: [FormsModule, RouterLink, PageHeader, StateView, Thumb, PaymentStep, MoneyPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .layout { display: grid; gap: 24px; align-items: start; }
@@ -72,10 +72,26 @@ import { PaymentStep } from './payment-step';
                   <span class="r-rd" [class.on]="methodId() === m.id" aria-hidden="true"></span>
                   <span class="grow"><b>{{ m.name }}</b><span class="t-cap" style="color:var(--ink);display:block">{{ m.eta }} · {{ m.price | money }}</span></span>
                 </label>
+                @if (m.needsPickupPoint && methodId() === m.id) {
+                  <label class="r-input" style="margin-bottom:8px"><span class="sr-only">Paczkomat</span>
+                    <select [ngModel]="pointId()" (ngModelChange)="pointId.set($event)">
+                      <option value="">Wybierz paczkomat</option>
+                      @for (p of points.value() ?? []; track p.id) { <option [value]="p.id">{{ p.name }} — {{ p.address }}</option> }
+                    </select>
+                  </label>
+                }
               }
             </fieldset>
           } @else {
-            <p class="t-cap" style="margin-top:12px">Sposób dostawy dla każdego sprzedawcy wybierasz w koszyku.</p>
+            <div class="t-over">Dostawa</div>
+            @for (s of sellerShipping(); track s.channel) {
+              <div class="row" style="margin-bottom:6px;align-items:flex-start">
+                <span class="grow"><b>{{ s.channel }}</b>: {{ s.method }}@if (s.point) { · punkt {{ s.point }} }
+                  @if (s.missing) { <span class="t-cap dangerc" style="display:block">Wybierz paczkomat w koszyku.</span> }
+                </span>
+              </div>
+            }
+            <a routerLink="/koszyk" class="t-cap brandc" style="font-weight:700;display:inline-block;margin-bottom:16px">Zmień dostawę w koszyku</a>
           }
 
           <r-payment-step [compact]="true" [pending]="pending()" (methodChange)="payMethod.set($event)" (paid)="finish($event)" />
@@ -85,10 +101,10 @@ import { PaymentStep } from './payment-step';
           <h2 class="t-h3">Podsumowanie</h2>
           @if (offerId()) {
             @if (offer.value(); as o) {
-              <div class="row" style="margin:12px 0;align-items:flex-start"><div style="width:72px;flex:none"><r-thumb [tone]="o.tone" [placeholder]="o.placeholder" /></div><div class="grow t-cap" style="color:var(--ink)">{{ o.title }} × {{ qty() }}</div></div>
+              <div class="row" style="margin:12px 0;align-items:flex-start"><div style="width:72px;flex:none"><r-thumb [tone]="o.tone" [placeholder]="o.placeholder" [src]="o.thumbnailUrl" [alt]="o.title" /></div><div class="grow t-cap" style="color:var(--ink)">{{ o.title }} × {{ qty() }}</div></div>
             }
           } @else {
-            @for (g of cartRes.value()?.groups ?? []; track g.channel.id) {
+            @for (g of availableGroups(); track g.channel.id) {
               @for (i of g.items; track i.id) { <div class="t-cap" style="color:var(--ink);margin-top:6px">{{ i.title }} × {{ i.quantity }}</div> }
             }
           }
@@ -96,10 +112,12 @@ import { PaymentStep } from './payment-step';
           <div class="row"><span class="grow muted">Dostawa</span>{{ shippingTotal() | money }}</div>
           <hr class="hr" />
           <div class="row"><b class="grow">Razem</b><span class="r-price" style="font-size:22px">{{ total() | money }}</span></div>
-          <button type="button" class="r-btn accent block" style="margin-top:14px" [disabled]="busy() || !addressId() || !!pending()" (click)="pay()">
-            {{ busy() ? 'Przetwarzanie…' : 'Zapłać ' + totalText() }}
+          <button type="button" class="r-btn accent block" style="margin-top:14px" [disabled]="busy() || !addressId() || missingPoint() || noItems() || !!pending()" (click)="pay()">
+            {{ busy() ? 'Przetwarzanie…' : noItems() ? 'Zapłać' : 'Zapłać ' + totalText() }}
           </button>
           @if (!addressId()) { <p class="t-cap" style="margin-top:6px">Wybierz adres dostawy.</p> }
+          @else if (noItems()) { <p class="t-cap" style="margin-top:6px">Żadna pozycja z koszyka nie jest teraz dostępna.</p> }
+          @else if (missingPoint()) { <p class="t-cap" style="margin-top:6px">{{ offerId() ? 'Wybierz paczkomat.' : 'Uzupełnij dostawę powyżej.' }}</p> }
         </aside>
       </div>
     </div>
@@ -125,7 +143,33 @@ export class CheckoutPage {
 
   protected readonly addresses = apiResource({ stream: () => this.api.identity.listAddresses() });
   protected readonly offer = apiResource({ params: () => this.offerId(), stream: ({ params }) => this.api.catalog.getOffer(params) });
-  protected readonly methods = apiResource({ params: () => this.offerId(), stream: ({ params }) => this.api.shipping.listShippingMethods([params]) });
+  protected readonly methods = apiResource({
+    params: () => {
+      const id = this.offerId();
+      const ids = id ? [id] : this.availableGroups().flatMap((g) => g.items.map((i) => i.offerId));
+      return ids.length ? ids : undefined;
+    },
+    stream: ({ params }) => this.api.shipping.listShippingMethods(params),
+  });
+  protected readonly pointId = signal('');
+  protected readonly needsPoint = computed(() => !!this.offerId() && !!this.methods.value()?.find((m) => m.id === this.methodId())?.needsPickupPoint);
+  /** Z koszyka zamawiane są tylko pozycje dostępne (tak samo liczy order-service). */
+  protected readonly availableGroups = computed(() =>
+    (this.cartRes.value()?.groups ?? []).map((g) => ({ ...g, items: g.items.filter((i) => i.available !== false) })).filter((g) => g.items.length),
+  );
+  /** Dostawa wybrana w koszyku dla każdego sprzedawcy; bez wyboru obowiązuje paczkomat, który wymaga punktu. */
+  protected readonly sellerShipping = computed(() =>
+    this.availableGroups().map((g) => {
+      const method = this.methods.value()?.find((m) => m.id === (g.shipping?.methodId ?? 'inpost'));
+      const point = g.shipping?.pickupPointId ?? null;
+      return { channel: g.channel.name, method: method?.name ?? '…', point, missing: !!method?.needsPickupPoint && !point };
+    }),
+  );
+  protected readonly noItems = computed(() => !this.offerId() && !!this.cartRes.value() && !this.availableGroups().length);
+  protected readonly missingPoint = computed(() =>
+    this.offerId() ? this.needsPoint() && !this.pointId() : this.sellerShipping().some((s) => s.missing),
+  );
+  protected readonly points = apiResource({ params: () => (this.needsPoint() ? 'Warszawa' : undefined), stream: ({ params }) => this.api.shipping.listPickupPoints({ city: params }) });
   protected readonly cartRes = apiResource({ params: () => (this.offerId() ? undefined : true), stream: () => this.api.cart.getCart() });
   private readonly preview = apiResource({ params: () => (this.offerId() ? undefined : true), stream: () => this.api.cart.previewCheckout() });
 
@@ -162,7 +206,14 @@ export class CheckoutPage {
     this.busy.set(true);
     const offerId = this.offerId();
     const create = offerId
-      ? this.api.order.createOrder({ source: 'BUY_NOW', offerId, quantity: this.qty(), addressId })
+      ? this.api.order.createOrder({
+          source: 'BUY_NOW',
+          offerId,
+          quantity: this.qty(),
+          addressId,
+          shippingMethodId: this.methodId(),
+          pickupPointId: this.needsPoint() ? this.pointId() : null,
+        })
       : this.api.order.createOrder({ source: 'CART', addressId });
     create
       .pipe(
