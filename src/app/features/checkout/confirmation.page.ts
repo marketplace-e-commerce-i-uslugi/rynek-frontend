@@ -1,10 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
+import type { Payment } from '../../core/api/models';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import { DateTimePipe, MoneyPipe } from '../../core/format/format.pipes';
 import { ToastService } from '../../core/toast.service';
+import { statusClass } from '../profile/status';
 import { Icon } from '../../ui/icon';
 import { StateView } from '../../ui/state-view';
 
@@ -33,9 +35,15 @@ import { StateView } from '../../ui/state-view';
         <h1 class="t-h1" style="margin-top:12px">Dziękujemy za zamówienie</h1>
         <r-state [res]="data">
           @if (data.value(); as d) {
-            @if (d.payment) { <p class="muted" style="margin:6px 0 16px">Płatność {{ d.payment.amount | money }} — {{ d.payment.status === 'SUCCEEDED' ? 'opłacona' : 'w trakcie' }}</p> }
+            @if (d.payment; as p) {
+              <p class="muted" style="margin:6px 0 16px">Płatność {{ p.amount | money }} — {{ paymentText(p.status) }}</p>
+              @if (p.status === 'FAILED') {
+                <p class="t-cap" role="alert" style="margin:-8px 0 16px">@if (p.reason) { {{ p.reason }} }Zamówienie czeka na płatność 30 minut, potem je anulujemy.</p>
+                <a class="r-btn accent" style="margin-bottom:16px" routerLink="/zamowienie" [queryParams]="{ orders: orderIds().join(',') }">Zapłać ponownie</a>
+              }
+            }
             @for (o of d.orders; track o.id) {
-              <div class="r-card" style="text-align:left;margin-top:8px"><div class="row"><b class="grow">{{ o.number }} · {{ o.channel.name }}</b><span class="r-status warn">{{ o.status }}</span></div><div class="t-cap">{{ o.total | money }}</div></div>
+              <div class="r-card" style="text-align:left;margin-top:8px"><div class="row"><b class="grow">{{ o.number }} · {{ o.channel.name }}</b><span [class]="'r-status ' + cls(o.status)">{{ o.status }}</span></div><div class="t-cap">{{ o.total | money }}</div></div>
             }
             <a class="r-btn" style="margin-top:16px" routerLink="/profil/zamowienia">Moje zamówienia</a>
           }
@@ -51,8 +59,9 @@ export class ConfirmationPage {
   readonly bookingId = input<string | undefined>(undefined, { alias: 'booking' });
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
+  protected readonly cls = statusClass;
 
-  private readonly orderIds = computed(() => (this.ordersParam() ?? '').split(',').filter(Boolean));
+  protected readonly orderIds = computed(() => (this.ordersParam() ?? '').split(',').filter(Boolean));
   protected readonly data = apiResource({
     params: () => (this.bookingId() ? undefined : { payment: this.paymentId(), orders: this.orderIds() }),
     stream: ({ params }) =>
@@ -75,5 +84,9 @@ export class ConfirmationPage {
       },
       error: (e) => this.toast.error(e),
     });
+  }
+
+  protected paymentText(status: Payment['status']): string {
+    return status === 'SUCCEEDED' ? 'opłacona' : status === 'FAILED' ? 'nieudana' : status === 'REFUNDED' ? 'zwrócona' : 'w trakcie';
   }
 }

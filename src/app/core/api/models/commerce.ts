@@ -130,6 +130,10 @@ export interface Payment {
   status: 'PENDING' | 'WAITING_FOR_BLIK' | 'SUCCEEDED' | 'FAILED' | 'REFUNDED';
   amount: Money;
   redirectUrl?: string | null;
+  method?: PaymentMethodId;
+  orderIds?: Id[];
+  /** Powód niepowodzenia, np. „Bank odrzucił kod BLIK 3 razy.”. */
+  reason?: string | null;
 }
 
 export interface Balance {

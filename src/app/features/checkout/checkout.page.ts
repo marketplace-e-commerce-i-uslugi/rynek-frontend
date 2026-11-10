@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { switchMap } from 'rxjs';
+import { forkJoin, of, switchMap } from 'rxjs';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { AddressInput, Order, Payment, PaymentMethodId } from '../../core/api/models';
@@ -63,7 +63,12 @@ import { PaymentStep } from './payment-step';
             }
           </fieldset>
 
-          @if (offerId()) {
+          @if (placed().length) {
+            <div class="t-over">Dostawa</div>
+            @for (o of placed(); track o.id) {
+              <div style="margin-bottom:6px"><b>{{ o.channel.name }}</b>: {{ o.shipping?.name ?? '—' }}@if (o.shipping?.pickupPoint) { · {{ o.shipping?.pickupPoint }} }</div>
+            }
+          } @else if (offerId()) {
             <fieldset style="border:0;margin:0;padding:0">
               <legend class="t-over">Sposób dostawy</legend>
               @for (m of methods.value() ?? []; track m.id) {
@@ -94,12 +99,17 @@ import { PaymentStep } from './payment-step';
             <a routerLink="/koszyk" class="t-cap brandc" style="font-weight:700;display:inline-block;margin-bottom:16px">Zmień dostawę w koszyku</a>
           }
 
-          <r-payment-step [compact]="true" [pending]="pending()" (methodChange)="payMethod.set($event)" (paid)="finish($event)" />
+          <r-payment-step [compact]="true" [pending]="pending()" (methodChange)="payMethod.set($event)" (paid)="finish($event)" (rejected)="checkPayment($event)" />
         </div>
 
         <aside class="r-card sum" aria-label="Podsumowanie">
           <h2 class="t-h3">Podsumowanie</h2>
-          @if (offerId()) {
+          @if (placed().length) {
+            <p class="t-cap" style="margin:8px 0 0">Zamówienia {{ placedNumbers() }} czekają na płatność.</p>
+            @for (o of placed(); track o.id) {
+              @for (l of o.lines; track l.offerId) { <div class="t-cap" style="color:var(--ink);margin-top:6px">{{ l.title }} × {{ l.quantity }}</div> }
+            }
+          } @else if (offerId()) {
             @if (offer.value(); as o) {
               <div class="row" style="margin:12px 0;align-items:flex-start"><div style="width:72px;flex:none"><r-thumb [tone]="o.tone" [placeholder]="o.placeholder" [src]="o.thumbnailUrl" [alt]="o.title" /></div><div class="grow t-cap" style="color:var(--ink)">{{ o.title }} × {{ qty() }}</div></div>
             }
@@ -115,6 +125,7 @@ import { PaymentStep } from './payment-step';
           <button type="button" class="r-btn accent block" style="margin-top:14px" [disabled]="busy() || !addressId() || missingPoint() || noItems() || !!pending()" (click)="pay()">
             {{ busy() ? 'Przetwarzanie…' : noItems() ? 'Zapłać' : 'Zapłać ' + totalText() }}
           </button>
+          @if (payError()) { <p class="t-cap dangerc" role="alert" style="margin-top:6px">{{ payError() }}</p> }
           @if (!addressId()) { <p class="t-cap" style="margin-top:6px">Wybierz adres dostawy.</p> }
           @else if (noItems()) { <p class="t-cap" style="margin-top:6px">Żadna pozycja z koszyka nie jest teraz dostępna.</p> }
           @else if (missingPoint()) { <p class="t-cap" style="margin-top:6px">{{ offerId() ? 'Wybierz paczkomat.' : 'Uzupełnij dostawę powyżej.' }}</p> }
@@ -126,6 +137,8 @@ import { PaymentStep } from './payment-step';
 export class CheckoutPage {
   readonly offerId = input<string | undefined>(undefined);
   readonly qtyParam = input<string | undefined>(undefined, { alias: 'qty' });
+  /** Ponowna płatność za złożone zamówienia (?orders=id1,id2), np. po odrzuconej płatności kartą. */
+  readonly ordersParam = input<string | undefined>(undefined, { alias: 'orders' });
   private readonly api = inject(Apis);
   private readonly cart = inject(CartStore);
   private readonly toast = inject(ToastService);
@@ -138,7 +151,11 @@ export class CheckoutPage {
   protected readonly adding = signal(false);
   protected readonly busy = signal(false);
   protected readonly pending = signal<Payment | null>(null);
-  private orders: Order[] = [];
+  /** Powód nieudanej płatności (np. 3 odrzucone kody BLIK); znika przy kolejnej próbie. */
+  protected readonly payError = signal<string | null>(null);
+  /** Zamówienia złożone na tym ekranie. Gdy płatność się nie uda, „Zapłać” opłaca je ponownie zamiast składać nowe. */
+  protected readonly placed = signal<Order[]>([]);
+  protected readonly placedNumbers = computed(() => this.placed().map((o) => o.number).join(', '));
   protected draft: AddressInput = { fullName: '', phone: '', street: '', postalCode: '', city: '' };
 
   protected readonly addresses = apiResource({ stream: () => this.api.identity.listAddresses() });
@@ -165,24 +182,32 @@ export class CheckoutPage {
       return { channel: g.channel.name, method: method?.name ?? '…', point, missing: !!method?.needsPickupPoint && !point };
     }),
   );
-  protected readonly noItems = computed(() => !this.offerId() && !!this.cartRes.value() && !this.availableGroups().length);
+  protected readonly noItems = computed(() => !this.placed().length && !this.offerId() && !!this.cartRes.value() && !this.availableGroups().length);
   protected readonly missingPoint = computed(() =>
-    this.offerId() ? this.needsPoint() && !this.pointId() : this.sellerShipping().some((s) => s.missing),
+    this.placed().length ? false : this.offerId() ? this.needsPoint() && !this.pointId() : this.sellerShipping().some((s) => s.missing),
   );
   protected readonly points = apiResource({ params: () => (this.needsPoint() ? 'Warszawa' : undefined), stream: ({ params }) => this.api.shipping.listPickupPoints({ city: params }) });
-  protected readonly cartRes = apiResource({ params: () => (this.offerId() ? undefined : true), stream: () => this.api.cart.getCart() });
-  private readonly preview = apiResource({ params: () => (this.offerId() ? undefined : true), stream: () => this.api.cart.previewCheckout() });
+  private readonly existing = apiResource({
+    params: () => (this.ordersParam() ?? '').split(',').filter(Boolean),
+    stream: ({ params }) => (params.length ? forkJoin(params.map((id) => this.api.order.getOrder(id))) : of([])),
+  });
+  protected readonly cartRes = apiResource({ params: () => (this.offerId() || this.ordersParam() ? undefined : true), stream: () => this.api.cart.getCart() });
+  private readonly preview = apiResource({ params: () => (this.offerId() || this.ordersParam() ? undefined : true), stream: () => this.api.cart.previewCheckout() });
 
   protected readonly itemsTotal = computed(() =>
-    this.offerId() ? pln((this.offer.value()?.price.amount ?? 0) * this.qty()) : this.preview.value()?.itemsTotal ?? pln(0),
+    this.placed().length ? pln(this.placed().reduce((sum, o) => sum + (o.itemsTotal?.amount ?? o.total.amount), 0)) : this.offerId() ? pln((this.offer.value()?.price.amount ?? 0) * this.qty()) : this.preview.value()?.itemsTotal ?? pln(0),
   );
   protected readonly shippingTotal = computed(() =>
-    this.offerId() ? this.methods.value()?.find((m) => m.id === this.methodId())?.price ?? pln(0) : this.preview.value()?.shippingTotal ?? pln(0),
+    this.placed().length ? pln(this.placed().reduce((sum, o) => sum + (o.shippingTotal?.amount ?? 0), 0)) : this.offerId() ? this.methods.value()?.find((m) => m.id === this.methodId())?.price ?? pln(0) : this.preview.value()?.shippingTotal ?? pln(0),
   );
   protected readonly total = computed(() => pln(this.itemsTotal().amount + this.shippingTotal().amount));
   protected readonly totalText = computed(() => formatMoney(this.total()));
 
   constructor() {
+    effect(() => {
+      const orders = this.existing.value()?.filter((o) => o.status === 'Oczekuje na płatność');
+      if (orders?.length && !this.placed().length) this.placed.set(orders);
+    });
     effect(() => {
       const list = this.addresses.value();
       if (list?.length && !this.addressId()) this.addressId.set((list.find((a) => a.isDefault) ?? list[0]).id);
@@ -204,8 +229,12 @@ export class CheckoutPage {
     const addressId = this.addressId();
     if (!addressId) return;
     this.busy.set(true);
+    this.payError.set(null);
     const offerId = this.offerId();
-    const create = offerId
+    // Zamówienia już złożone (np. płatność się nie udała) opłacamy ponownie, zamiast składać nowe.
+    const create = this.placed().length
+      ? of(this.placed())
+      : offerId
       ? this.api.order.createOrder({
           source: 'BUY_NOW',
           offerId,
@@ -218,14 +247,16 @@ export class CheckoutPage {
     create
       .pipe(
         switchMap((orders) => {
-          this.orders = orders;
+          if (!this.placed().length) {
+            this.placed.set(orders);
+            this.cart.refresh();
+          }
           return this.api.payment.createPayment({ referenceType: 'ORDER', referenceId: orders.map((o) => o.id).join(','), method: this.payMethod() });
         }),
       )
       .subscribe({
         next: (payment) => {
           this.busy.set(false);
-          this.cart.refresh();
           if (payment.status === 'WAITING_FOR_BLIK') this.pending.set(payment);
           else if (payment.redirectUrl) location.href = payment.redirectUrl;
           else this.finish(payment);
@@ -237,7 +268,19 @@ export class CheckoutPage {
       });
   }
 
+  /** Po trzecim odrzuconym kodzie płatność jest nieudana: chowamy pole BLIK, „Zapłać” zaczyna nową płatność za te same zamówienia. */
+  protected checkPayment(payment: Payment): void {
+    this.api.payment.getPayment(payment.id).subscribe({
+      next: (p) => {
+        if (p.status === 'WAITING_FOR_BLIK') return;
+        this.pending.set(null);
+        if (p.status === 'FAILED') this.payError.set(`${p.reason ?? 'Płatność się nie udała.'} Kliknij „Zapłać”, aby spróbować ponownie.`);
+      },
+      error: () => this.pending.set(null),
+    });
+  }
+
   protected finish(payment: Payment): void {
-    void this.router.navigate(['/zamowienie/potwierdzenie'], { queryParams: { payment: payment.id, orders: this.orders.map((o) => o.id).join(',') } });
+    void this.router.navigate(['/zamowienie/potwierdzenie'], { queryParams: { payment: payment.id, orders: this.placed().map((o) => o.id).join(',') } });
   }
 }

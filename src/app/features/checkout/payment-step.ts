@@ -1,9 +1,9 @@
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Payment, PaymentMethodId } from '../../core/api/models';
-import { ToastService } from '../../core/toast.service';
+import { describeError } from '../../core/http/api-error';
 
 /**
  * Wybór metody płatności (payment /payments/methods) i potwierdzenie BLIK (POST /payments/{id}/blik).
@@ -34,11 +34,12 @@ import { ToastService } from '../../core/toast.service';
       </div>
     </fieldset>
     @if (pending(); as p) {
-      <form class="r-card blik" style="margin-top:12px" (ngSubmit)="confirm(p)">
+      <form #blikForm class="r-card blik" style="margin-top:12px" (ngSubmit)="confirm(p)">
         <label class="r-label" for="blik">Kod BLIK z aplikacji banku</label>
-        <div class="r-input"><input id="blik" name="blik" inputmode="numeric" maxlength="6" autocomplete="one-time-code" [(ngModel)]="code" /></div>
+        <div class="r-input"><input id="blik" name="blik" inputmode="numeric" maxlength="6" autocomplete="one-time-code" [(ngModel)]="code" (ngModelChange)="error.set(null)" [attr.aria-describedby]="error() ? 'blik-error' : null" /></div>
+        @if (error()) { <p id="blik-error" class="t-cap dangerc" role="alert" style="margin:6px 0 0">{{ error() }}</p> }
         <button type="submit" class="r-btn block" style="margin-top:10px" [disabled]="code.length !== 6 || busy()">Potwierdź kod</button>
-        <p class="t-cap" style="margin-top:6px">W trybie przykładowym zadziała dowolny 6-cyfrowy kod.</p>
+        <p class="t-cap" style="margin-top:6px">Środowisko testowe: zadziała każdy 6-cyfrowy kod poza 000000, który bank odrzuca.</p>
       </form>
     }
   `,
@@ -49,13 +50,27 @@ export class PaymentStep {
   readonly pending = input<Payment | null>(null);
   readonly methodChange = output<PaymentMethodId>();
   readonly paid = output<Payment>();
+  /** Bank odrzucił kod albo płatność nie czeka już na kod; rodzic sprawdza, czy można wpisać kolejny. */
+  readonly rejected = output<Payment>();
 
   private readonly api = inject(Apis);
-  private readonly toast = inject(ToastService);
   protected readonly methods = apiResource({ stream: () => this.api.payment.listPaymentMethods() });
   protected readonly method = signal<PaymentMethodId>('BLIK');
   protected readonly busy = signal(false);
+  /** Powód odrzucenia kodu zostaje pod polem, dopóki nie zaczniesz wpisywać nowego (powiadomienie znika po kilku sekundach). */
+  protected readonly error = signal<string | null>(null);
   protected code = '';
+  private readonly blikForm = viewChild<ElementRef<HTMLFormElement>>('blikForm');
+
+  constructor() {
+    // Pole kodu pojawia się pod metodami płatności, często poniżej krawędzi ekranu: przewijamy do niego i ustawiamy kursor.
+    effect(() => {
+      const form = this.blikForm()?.nativeElement;
+      if (!form) return;
+      form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      form.querySelector('input')?.focus({ preventScroll: true });
+    });
+  }
 
   protected select(id: PaymentMethodId): void {
     this.method.set(id);
@@ -71,7 +86,9 @@ export class PaymentStep {
       },
       error: (e) => {
         this.busy.set(false);
-        this.toast.error(e);
+        this.code = '';
+        this.error.set(describeError(e).detail);
+        this.rejected.emit(p);
       },
     });
   }

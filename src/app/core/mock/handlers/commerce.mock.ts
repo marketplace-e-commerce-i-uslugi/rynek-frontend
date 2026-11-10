@@ -161,7 +161,10 @@ export const PAYMENT_MOCKS = [
   route('payment', 'POST', '/api/v1/payments/{paymentId}/blik', ({ db, params, body }) => {
     const payment = payments.get(params['paymentId']);
     if (!payment) throw new MockHttpError(404, 'Nie znaleźliśmy tej płatności.');
-    if (!/^\d{6}$/.test(body?.code ?? '')) throw new MockHttpError(422, 'Kod BLIK ma 6 cyfr.');
+    if (!/^\d{6}$/.test(body?.code ?? '')) throw new MockHttpError(400, 'Kod BLIK ma 6 cyfr.');
+    if (payment.status !== 'WAITING_FOR_BLIK') throw new MockHttpError(409, 'Ta płatność nie czeka na kod BLIK. Zacznij płatność od nowa.');
+    // Jak symulator dostawcy w payment-service: 000000 to kod odrzucony przez bank.
+    if (body?.code === '000000') throw new MockHttpError(422, 'Bank odrzucił kod BLIK. Wygeneruj nowy kod i spróbuj ponownie.');
     payment.status = 'SUCCEEDED';
     settle(db, payment.referenceType, payment.referenceId);
     return payment;

@@ -44,7 +44,8 @@ import { statusClass } from './status';
             @for (l of o.lines; track l.offerId) { <div style="margin-top:4px"><a [routerLink]="['/oferta', l.offerId]">{{ l.title }}</a> × {{ l.quantity }}</div> }
             <div class="row wrap-row" style="margin-top:10px;gap:8px">
               <button type="button" class="r-btn sm ghost" (click)="toggle(o)" [attr.aria-expanded]="open() === o.id">{{ open() === o.id ? 'Zwiń' : 'Szczegóły' }}</button>
-              @if (o.status === 'Oczekuje na płatność' || o.status === 'Do wysłania') { <button type="button" class="r-btn sm danger" (click)="cancel(o)">Anuluj</button> }
+              @if (o.status === 'Oczekuje na płatność') { <a class="r-btn sm" routerLink="/zamowienie" [queryParams]="{ orders: o.id }">Zapłać</a> }
+              @if (o.status === 'Oczekuje na płatność') { <button type="button" class="r-btn sm danger" (click)="cancel(o)">Anuluj</button> }
               @if (o.status === 'Zrealizowane') {
                 <button type="button" class="r-btn sm ghost" (click)="returnFor.set(o)">Zgłoś zwrot</button>
                 @if (!o.reviewed) { <button type="button" class="r-btn sm" (click)="reviewFor.set(o); rating.set(5)">Wystaw opinię</button> }
