@@ -56,6 +56,11 @@ export interface Shipment {
   id: Id;
   carrier: string;
   trackingNumber: string;
+  orderId?: Id;
+  /** Polska etykieta, np. „Etykieta utworzona”, „W sortowni”, „Doręczona”. */
+  status?: string;
+  /** Strona symulatora przewoźnika (tylko środowisko testowe). */
+  simulatorUrl?: string | null;
 }
 
 export interface TrackingEvent {

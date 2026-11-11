@@ -1,6 +1,7 @@
 import { HttpResponse } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import type { Observable } from 'rxjs';
+import { environment } from '../../../environments/environment';
 import { ApiClient, enc, query } from './api-base';
 import type { Id, PickupPoint, Shipment, ShippingMethod, TrackingEvent } from './models';
 
@@ -25,5 +26,10 @@ export class ShippingApi extends ApiClient {
 
   getTracking(shipmentId: Id): Observable<TrackingEvent[]> {
     return this.http.get<TrackingEvent[]>(this.url(`/shipping/shipments/${enc(shipmentId)}/tracking`));
+  }
+
+  /** Strona symulatora przewoźnika (przesuwa status przesyłki). Tylko poza produkcją, gdzie działa przewoźnik „sandbox”. */
+  simulatorUrl(shipmentId: Id): string | null {
+    return environment.production ? null : this.url(`/shipping/sandbox/${enc(shipmentId)}`);
   }
 }

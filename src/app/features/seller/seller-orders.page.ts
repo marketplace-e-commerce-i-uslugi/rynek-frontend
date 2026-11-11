@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { switchMap } from 'rxjs';
 import { apiResource } from '../../core/api/api-resource';
@@ -16,7 +16,8 @@ import { statusClass } from '../profile/status';
 
 /**
  * Zamówienia sprzedawcy: order /seller/orders?status=, /ship, /status, /orders/{id}/timeline;
- * shipping: POST /shipments (etykieta), GET /label, /tracking; payment: POST /payments/{id}/refund.
+ * shipping: POST /shipments (etykieta PDF; numer przesyłki trafia do zamówienia), GET /label, /tracking; payment: POST /payments/{id}/refund.
+ * Gdy przewoźnik odbierze paczkę, zamówienie samo przechodzi na „W drodze”, a po doręczeniu na „Zrealizowane”.
  * Statusy: Do wysłania → W drodze → Zrealizowane. Niewysłane zamówienie sprzedawca anuluje (pieniądze wracają same),
  * za wysłane albo zrealizowane zwraca środki.
  */
@@ -46,7 +47,7 @@ import { statusClass } from '../profile/status';
               }
               @if (o.status === 'W drodze') { <button type="button" class="r-btn sm" (click)="setStatus(o, 'Zrealizowane')">Oznacz jako zrealizowane</button> }
               @if (o.shipmentId) {
-                <button type="button" class="r-btn sm ghost" (click)="label(o.shipmentId)">Pobierz etykietę</button>
+                <button type="button" class="r-btn sm ghost" (click)="label(o)">Pobierz etykietę</button>
                 <button type="button" class="r-btn sm ghost" (click)="track.set(track() === o.shipmentId ? null : o.shipmentId)">Śledzenie</button>
               }
               @if (o.status === 'Do wysłania') { <button type="button" class="r-btn sm danger" style="margin-left:auto" (click)="cancel(o)">Anuluj i zwróć środki</button> }
@@ -54,6 +55,7 @@ import { statusClass } from '../profile/status';
             </div>
             @if (track() && track() === o.shipmentId) {
               <ol class="tl">@for (e of tracking.value() ?? []; track e.at) { <li class="t-cap"><b style="color:var(--ink)">{{ e.status }}</b> · {{ e.at | dateTime }}@if (e.location) { · {{ e.location }} }</li> }</ol>
+              @if (simulator(o.shipmentId); as url) { <a class="t-cap brandc" [href]="url" target="_blank" rel="noopener">Symulator przewoźnika (środowisko testowe)</a> }
             }
           </article>
         }
@@ -62,13 +64,20 @@ import { statusClass } from '../profile/status';
     @if (shipFor(); as o) {
       <r-sheet title="Wysyłka zamówienia" (closed)="shipFor.set(null)">
         <p class="t-cap">{{ o.number }} · {{ o.buyerName }}</p>
-        <fieldset style="border:0;margin:12px 0 0;padding:0">
-          <legend class="t-over" style="margin-bottom:6px">Przewoźnik</legend>
-          @for (c of carriers; track c) {
-            <label class="r-check-row"><input type="radio" class="sr-only" name="carrier" [checked]="carrier() === c" (change)="carrier.set(c)" /><span class="r-rd" [class.on]="carrier() === c" aria-hidden="true"></span>{{ c }}</label>
-          }
-        </fieldset>
-        <button type="button" class="r-btn secondary block" style="margin-top:8px" (click)="createLabel(o)">Utwórz przesyłkę i etykietę</button>
+        @if (o.shipping?.methodId === 'pickup') {
+          <p class="t-cap" style="margin-top:12px">Kupujący odbiera zamówienie osobiście. Wpisz dowolny numer potwierdzenia albo „odbiór osobisty”.</p>
+        } @else if (o.shipmentId) {
+          <p class="t-cap" style="margin-top:12px">Przesyłka {{ o.trackingNumber }} jest już utworzona. Etykietę pobierzesz przyciskiem „Pobierz etykietę”.</p>
+        } @else {
+          <fieldset style="border:0;margin:12px 0 0;padding:0">
+            <legend class="t-over" style="margin-bottom:6px">Przewoźnik</legend>
+            @for (c of carriersFor(o); track c) {
+              <label class="r-check-row"><input type="radio" class="sr-only" name="carrier" [checked]="carrier() === c" (change)="carrier.set(c)" /><span class="r-rd" [class.on]="carrier() === c" aria-hidden="true"></span>{{ c }}</label>
+            }
+            @if (o.shipping?.pickupPointId) { <p class="t-cap">Kupujący wybrał {{ o.shipping?.pickupPoint }}, więc nadajesz przez InPost.</p> }
+          </fieldset>
+          <button type="button" class="r-btn secondary block" style="margin-top:8px" [disabled]="labelBusy()" (click)="createLabel(o)">Utwórz przesyłkę i etykietę</button>
+        }
         <label class="r-label" for="trk" style="margin-top:12px">Numer przesyłki</label>
         <div class="r-input"><input id="trk" name="trk" [(ngModel)]="trackingNumber" /></div>
         <button type="button" class="r-btn block" style="margin-top:12px" [disabled]="!trackingNumber.trim()" (click)="ship(o)">Oznacz jako wysłane</button>
@@ -80,10 +89,12 @@ export class SellerOrdersPage {
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
   private readonly confirm = inject(ConfirmService);
+  private readonly cdr = inject(ChangeDetectorRef);
   protected readonly statuses: { label: string; value: OrderStatus | null }[] = [{ label: 'Wszystkie', value: null }, { label: 'Do zapłaty', value: 'Oczekuje na płatność' }, { label: 'Do wysłania', value: 'Do wysłania' }, { label: 'W drodze', value: 'W drodze' }, { label: 'Zrealizowane', value: 'Zrealizowane' }];
   protected readonly carriers = ['InPost', 'DPD', 'DHL', 'Poczta Polska'];
   protected readonly status = signal<OrderStatus | null>(null);
   protected readonly shipFor = signal<Order | null>(null);
+  protected readonly labelBusy = signal(false);
   protected readonly carrier = signal('InPost');
   protected readonly track = signal<string | null>(null);
   protected trackingNumber = '';
@@ -92,11 +103,33 @@ export class SellerOrdersPage {
   protected readonly orders = apiResource({ params: () => ({ status: this.status() }), stream: ({ params }) => this.api.order.listSellerOrders(params.status) });
   protected readonly tracking = apiResource({ params: () => this.track() ?? undefined, stream: ({ params }) => this.api.shipping.getTracking(params) });
 
+  /** Paczkomat tylko przez InPost; przy kurierze dowolny przewoźnik. */
+  protected carriersFor(o: Order): string[] {
+    return o.shipping?.pickupPointId ? ['InPost'] : this.carriers;
+  }
+
+  protected simulator(shipmentId: string | null | undefined): string | null {
+    return shipmentId ? this.api.shipping.simulatorUrl(shipmentId) : null;
+  }
+
+  /** Etykieta PDF; numer przesyłki trafia do formularza i do zamówienia (lista się odświeża, pojawia się „Pobierz etykietę”). */
   protected createLabel(o: Order): void {
+    const carrier = this.carriersFor(o).includes(this.carrier()) ? this.carrier() : this.carriersFor(o)[0];
+    this.labelBusy.set(true);
     this.api.shipping
-      .createShipment(o.id, this.carrier())
+      .createShipment(o.id, carrier)
       .pipe(switchMap((s) => ((this.trackingNumber = s.trackingNumber), this.api.shipping.getLabel(s.id))))
-      .subscribe({ next: (res) => this.download(res.body, `etykieta-${o.number.replace('#', '')}`), error: (e) => this.toast.error(e) });
+      .subscribe({
+        next: (res) => {
+          this.labelBusy.set(false);
+          // OnPush: numer przesyłki wpisany w callbacku trzeba oznaczyć do odświeżenia pola.
+          this.cdr.markForCheck();
+          this.download(res.body, `etykieta-${o.number.replace('#', '')}.pdf`);
+          this.toast.show(`Etykieta ${carrier} gotowa`);
+          this.orders.reload();
+        },
+        error: (e) => (this.labelBusy.set(false), this.toast.error(e)),
+      });
   }
 
   protected ship(o: Order): void {
@@ -115,8 +148,9 @@ export class SellerOrdersPage {
     this.api.order.changeStatus(o.id, status).subscribe({ next: () => (this.toast.show(`${o.number}: ${status}`), this.orders.reload()), error: (e) => this.toast.error(e) });
   }
 
-  protected label(shipmentId: string): void {
-    this.api.shipping.getLabel(shipmentId).subscribe({ next: (res) => this.download(res.body, `etykieta-${shipmentId}`), error: (e) => this.toast.error(e) });
+  protected label(o: Order): void {
+    if (!o.shipmentId) return;
+    this.api.shipping.getLabel(o.shipmentId).subscribe({ next: (res) => this.download(res.body, `etykieta-${o.number.replace('#', '')}.pdf`), error: (e) => this.toast.error(e) });
   }
 
   protected async cancel(o: Order): Promise<void> {
