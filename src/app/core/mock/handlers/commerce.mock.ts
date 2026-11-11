@@ -176,7 +176,7 @@ export const PAYMENT_MOCKS = [
   }),
   route('payment', 'POST', '/api/v1/payments/{paymentId}/refund', ({ params }) => {
     const payment = payments.get(params['paymentId']) ?? { id: params['paymentId'], status: 'REFUNDED', amount: pln(0) };
-    return { ...payment, status: 'REFUNDED' };
+    return { ...payment, status: 'REFUNDED', refunded: payment.amount };
   }),
   route('payment', 'GET', '/api/v1/seller/payouts', () => page([
     { id: 'po-3', amount: pln(1_245_000), createdAt: new Date(Date.now() - 2 * 86_400_000).toISOString(), status: 'W realizacji' },

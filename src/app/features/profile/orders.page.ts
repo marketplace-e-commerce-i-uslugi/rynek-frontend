@@ -6,6 +6,7 @@ import { Apis } from '../../core/api/apis';
 import type { Order, OrderStatus } from '../../core/api/models';
 import { DateTimePipe, MoneyPipe, ShortDatePipe } from '../../core/format/format.pipes';
 import { ConfirmService } from '../../core/confirm.service';
+import { formatMoney } from '../../core/format/format';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../ui/icon';
 import { PageHeader } from '../../ui/page-header';
@@ -45,7 +46,7 @@ import { statusClass } from './status';
             <div class="row wrap-row" style="margin-top:10px;gap:8px">
               <button type="button" class="r-btn sm ghost" (click)="toggle(o)" [attr.aria-expanded]="open() === o.id">{{ open() === o.id ? 'Zwiń' : 'Szczegóły' }}</button>
               @if (o.status === 'Oczekuje na płatność') { <a class="r-btn sm" routerLink="/zamowienie" [queryParams]="{ orders: o.id }">Zapłać</a> }
-              @if (o.status === 'Oczekuje na płatność') { <button type="button" class="r-btn sm danger" (click)="cancel(o)">Anuluj</button> }
+              @if (o.status === 'Oczekuje na płatność' || o.status === 'Do wysłania') { <button type="button" class="r-btn sm danger" (click)="cancel(o)">Anuluj</button> }
               @if (o.status === 'Zrealizowane') {
                 <button type="button" class="r-btn sm ghost" (click)="returnFor.set(o)">Zgłoś zwrot</button>
                 @if (!o.reviewed) { <button type="button" class="r-btn sm" (click)="reviewFor.set(o); rating.set(5)">Wystaw opinię</button> }
@@ -129,9 +130,12 @@ export class OrdersPage {
   }
 
   protected async cancel(o: Order): Promise<void> {
-    const ok = await this.confirm.ask({ title: `Anulować zamówienie ${o.number}?`, message: 'Sprzedawca nie wyśle paczki, a produkty wrócą do sprzedaży.', confirm: 'Anuluj zamówienie', danger: true });
+    const paid = o.status === 'Do wysłania';
+    const message = paid ? `Sprzedawca nie wyśle paczki, a ${formatMoney(o.total)} wróci na Twoje konto.` : 'Sprzedawca nie wyśle paczki, a produkty wrócą do sprzedaży.';
+    const ok = await this.confirm.ask({ title: `Anulować zamówienie ${o.number}?`, message, confirm: 'Anuluj zamówienie', danger: true });
     if (!ok) return;
-    this.api.order.cancelOrder(o.id).subscribe({ next: () => (this.toast.show(`Zamówienie ${o.number} anulowane`), this.orders.reload()), error: (e) => this.toast.error(e) });
+    const done = paid ? `Zamówienie ${o.number} anulowane. Zwrot pieniędzy jest w drodze.` : `Zamówienie ${o.number} anulowane`;
+    this.api.order.cancelOrder(o.id).subscribe({ next: () => (this.toast.show(done), this.orders.reload()), error: (e) => this.toast.error(e) });
   }
 
   protected review(o: Order): void {

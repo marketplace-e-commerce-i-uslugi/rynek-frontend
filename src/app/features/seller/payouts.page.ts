@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
@@ -25,8 +25,8 @@ import { StateView } from '../../ui/state-view';
       <h2 class="t-h3 section">Rachunek do wypłat</h2>
       <form class="r-card" style="margin-top:8px" (ngSubmit)="saveAccount()">
         <label class="r-field" style="display:block"><span class="r-label">Właściciel rachunku</span><span class="r-input"><input name="holder" [(ngModel)]="holder" autocomplete="name" /></span></label>
-        <label class="r-field" style="display:block"><span class="r-label">Numer IBAN</span><span class="r-input"><input name="iban" [(ngModel)]="iban" placeholder="PL00 0000 0000 0000 0000 0000 0000" /></span></label>
-        <button type="submit" class="r-btn sm" [disabled]="!holder.trim() || iban.replace(' ', '').length < 16">Zapisz rachunek</button>
+        <label class="r-field" style="display:block"><span class="r-label">Numer IBAN</span><span class="r-input"><input name="iban" [(ngModel)]="iban" placeholder="PL i 26 cyfr" /></span></label>
+        <button type="submit" class="r-btn sm" [disabled]="!holder.trim() || iban.replace(spaces, '').length < 16">Zapisz rachunek</button>
       </form>
       <h2 class="t-h3 section">Historia</h2>
       <r-state [res]="payouts" emptyTitle="Brak wypłat" emptyIcon="card">
@@ -40,12 +40,23 @@ import { StateView } from '../../ui/state-view';
 export class SellerPayoutsPage {
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
+  private readonly cdr = inject(ChangeDetectorRef);
   protected readonly balance = apiResource({ stream: () => this.api.payment.getBalance() });
   protected readonly payouts = apiResource({ stream: () => this.api.payment.listPayouts() });
   protected holder = '';
   protected iban = '';
+  protected readonly spaces = /\s/g;
 
+  /** Backend sprawdza sumę kontrolną IBAN i zwraca numer w grupach po 4 znaki. OnPush: pola zmienione w callbacku trzeba oznaczyć do odświeżenia. */
   protected saveAccount(): void {
-    this.api.payment.setPayoutAccount({ holder: this.holder.trim(), iban: this.iban.trim() }).subscribe({ next: () => this.toast.show('Rachunek zapisany'), error: (e) => this.toast.error(e) });
+    this.api.payment.setPayoutAccount({ holder: this.holder.trim(), iban: this.iban.trim() }).subscribe({
+      next: (a) => {
+        this.holder = a.holder;
+        this.iban = a.iban;
+        this.cdr.markForCheck();
+        this.toast.show('Rachunek zapisany. Wypłaty idą na niego codziennie rano.');
+      },
+      error: (e) => this.toast.error(e),
+    });
   }
 }

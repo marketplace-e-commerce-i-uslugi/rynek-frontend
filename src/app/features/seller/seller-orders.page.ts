@@ -7,6 +7,7 @@ import type { Order, OrderStatus } from '../../core/api/models';
 import { DateTimePipe, MoneyPipe, ShortDatePipe } from '../../core/format/format.pipes';
 import { ConfirmService } from '../../core/confirm.service';
 import { formatMoney } from '../../core/format/format';
+import { describeError } from '../../core/http/api-error';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../ui/icon';
 import { Sheet } from '../../ui/sheet';
@@ -16,7 +17,8 @@ import { statusClass } from '../profile/status';
 /**
  * Zamówienia sprzedawcy: order /seller/orders?status=, /ship, /status, /orders/{id}/timeline;
  * shipping: POST /shipments (etykieta), GET /label, /tracking; payment: POST /payments/{id}/refund.
- * Statusy: Do wysłania → W drodze → Zrealizowane.
+ * Statusy: Do wysłania → W drodze → Zrealizowane. Niewysłane zamówienie sprzedawca anuluje (pieniądze wracają same),
+ * za wysłane albo zrealizowane zwraca środki.
  */
 @Component({
   selector: 'r-seller-orders-page',
@@ -47,7 +49,8 @@ import { statusClass } from '../profile/status';
                 <button type="button" class="r-btn sm ghost" (click)="label(o.shipmentId)">Pobierz etykietę</button>
                 <button type="button" class="r-btn sm ghost" (click)="track.set(track() === o.shipmentId ? null : o.shipmentId)">Śledzenie</button>
               }
-              @if (o.status !== 'Anulowane' && o.status !== 'Oczekuje na płatność') { <button type="button" class="r-btn sm danger" style="margin-left:auto" (click)="refund(o)">Zwróć środki</button> }
+              @if (o.status === 'Do wysłania') { <button type="button" class="r-btn sm danger" style="margin-left:auto" (click)="cancel(o)">Anuluj i zwróć środki</button> }
+              @if ((o.status === 'W drodze' || o.status === 'Zrealizowane') && o.paymentId) { <button type="button" class="r-btn sm danger" style="margin-left:auto" (click)="refund(o)">Zwróć środki</button> }
             </div>
             @if (track() && track() === o.shipmentId) {
               <ol class="tl">@for (e of tracking.value() ?? []; track e.at) { <li class="t-cap"><b style="color:var(--ink)">{{ e.status }}</b> · {{ e.at | dateTime }}@if (e.location) { · {{ e.location }} }</li> }</ol>
@@ -116,9 +119,21 @@ export class SellerOrdersPage {
     this.api.shipping.getLabel(shipmentId).subscribe({ next: (res) => this.download(res.body, `etykieta-${shipmentId}`), error: (e) => this.toast.error(e) });
   }
 
+  protected async cancel(o: Order): Promise<void> {
+    const ok = await this.confirm.ask({ title: `Anulować zamówienie ${o.number}?`, message: `Nie wysyłaj paczki. Kupujący dostanie zwrot ${formatMoney(o.total)}, a produkty wrócą do sprzedaży.`, confirm: 'Anuluj i zwróć środki', danger: true });
+    if (ok) this.api.order.changeStatus(o.id, 'Anulowane').subscribe({ next: () => (this.toast.show(`${o.number}: anulowane, środki wracają do kupującego`), this.orders.reload()), error: (e) => this.toast.error(e) });
+  }
+
+  /** Cała pozostała kwota; backend odpowiada 409, gdy pieniądze za to zamówienie już wróciły. */
   protected async refund(o: Order): Promise<void> {
-    const ok = await this.confirm.ask({ title: 'Zwrócić środki?', message: `Kupujący dostanie ${formatMoney(o.total)} za ${o.number}.`, confirm: 'Zwróć środki', danger: true });
-    if (ok) this.api.payment.refund(o.paymentId ?? `pay-${o.id}`, o.total).subscribe({ next: () => this.toast.show('Zlecono zwrot środków'), error: (e) => this.toast.error(e) });
+    if (!o.paymentId) return;
+    const ok = await this.confirm.ask({ title: 'Zwrócić środki?', message: `Kupujący dostanie zwrot za ${o.number} (do ${formatMoney(o.total)}).`, confirm: 'Zwróć środki', danger: true });
+    if (!ok) return;
+    this.api.payment.refund(o.paymentId, o.id).subscribe({
+      next: (p) => this.toast.show(`Zwrócono ${formatMoney(p.refunded ?? o.total)}`),
+      // 409 („już zwrócone”, „nie zostało jeszcze wysłane”): sama treść z serwera, bez tytułu „Nie udało się zapisać”.
+      error: (e) => (describeError(e).status === 409 ? this.toast.show(describeError(e).detail, 'error') : this.toast.error(e)),
+    });
   }
 
   private download(blob: Blob | null, name: string): void {

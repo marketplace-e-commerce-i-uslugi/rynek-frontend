@@ -134,6 +134,8 @@ export interface Payment {
   orderIds?: Id[];
   /** Powód niepowodzenia, np. „Bank odrzucił kod BLIK 3 razy.”. */
   reason?: string | null;
+  /** Zwrócona część kwoty; całość to status REFUNDED. */
+  refunded?: Money;
 }
 
 export interface Balance {

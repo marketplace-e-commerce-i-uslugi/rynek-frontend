@@ -23,8 +23,13 @@ export class PaymentApi extends ApiClient {
     return this.http.get<Payment>(this.url(`/payments/${enc(paymentId)}`));
   }
 
-  refund(paymentId: Id, amount?: Money): Observable<Payment> {
-    return this.http.post<Payment>(this.url(`/payments/${enc(paymentId)}/refund`), { amount });
+  /**
+   * Zwrot za zamówienie wysłane, zrealizowane albo anulowane (sprzedawca zamówienia albo admin). Bez `amount` wraca cała
+   * pozostała kwota. Niewysłane zamówienie się anuluje (`order.changeStatus(…, 'Anulowane')`), wtedy zwrot idzie sam.
+   * Idempotency-Key dodaje idempotencyInterceptor.
+   */
+  refund(paymentId: Id, orderId: Id, amount?: Money, reason?: string): Observable<Payment> {
+    return this.http.post<Payment>(this.url(`/payments/${enc(paymentId)}/refund`), { orderId, amount, reason });
   }
 
   listPayouts(): Observable<CursorPage<Payout>> {
