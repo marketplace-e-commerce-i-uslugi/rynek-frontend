@@ -28,6 +28,7 @@ import { statusClass } from '../profile/status';
   styles: `
     .acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
     .tl { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 4px; }
+    .ret { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-muted); display: grid; gap: 2px; }
   `,
   template: `
     <div class="page">
@@ -41,9 +42,17 @@ import { statusClass } from '../profile/status';
             <div class="row"><b class="grow">{{ o.number }} · {{ o.buyerName }}</b><span [class]="'r-status ' + cls(o.status)">{{ o.status }}</span></div>
             <div class="t-cap">{{ o.createdAt | shortDate }} · {{ o.total | money }}</div>
             @for (l of o.lines; track l.offerId) { <div>{{ l.title }} × {{ l.quantity }}</div> }
+            @if (o.returnRequest; as r) {
+              <div class="ret" role="status">
+                <div class="row"><b class="grow">Zwrot: {{ r.status }}</b><span class="t-cap">{{ r.requestedAt | shortDate }}</span></div>
+                <div class="t-cap">Powód kupującego: {{ r.reason }}</div>
+                @if (r.status === 'Zgłoszony') { <div class="t-cap">Przyjmij zwrot przyciskiem „Zwróć środki” albo odrzuć go z uzasadnieniem.</div> }
+                @if (r.status === 'Odrzucony') { <div class="t-cap">Twoje uzasadnienie: {{ r.decision }}</div> }
+              </div>
+            }
             <div class="acts">
               @if (o.status === 'Do wysłania') {
-                <button type="button" class="r-btn sm" (click)="shipFor.set(o)"><r-icon name="truck" [size]="16" />Oznacz jako wysłane</button>
+                <button type="button" class="r-btn sm" (click)="openShip(o)"><r-icon name="truck" [size]="16" />Oznacz jako wysłane</button>
               }
               @if (o.status === 'W drodze') { <button type="button" class="r-btn sm" (click)="setStatus(o, 'Zrealizowane')">Oznacz jako zrealizowane</button> }
               @if (o.shipmentId) {
@@ -51,7 +60,8 @@ import { statusClass } from '../profile/status';
                 <button type="button" class="r-btn sm ghost" (click)="track.set(track() === o.shipmentId ? null : o.shipmentId)">Śledzenie</button>
               }
               @if (o.status === 'Do wysłania') { <button type="button" class="r-btn sm danger" style="margin-left:auto" (click)="cancel(o)">Anuluj i zwróć środki</button> }
-              @if ((o.status === 'W drodze' || o.status === 'Zrealizowane') && o.paymentId) { <button type="button" class="r-btn sm danger" style="margin-left:auto" (click)="refund(o)">Zwróć środki</button> }
+              @if (o.returnRequest?.status === 'Zgłoszony') { <button type="button" class="r-btn sm ghost" style="margin-left:auto" (click)="rejectFor.set(o)">Odrzuć zwrot</button> }
+              @if ((o.status === 'W drodze' || o.status === 'Zrealizowane') && o.paymentId && o.returnRequest?.status !== 'Pieniądze zwrócone') { <button type="button" class="r-btn sm danger" [style.margin-left]="o.returnRequest?.status === 'Zgłoszony' ? null : 'auto'" (click)="refund(o)">Zwróć środki</button> }
             </div>
             @if (track() && track() === o.shipmentId) {
               <ol class="tl">@for (e of tracking.value() ?? []; track e.at) { <li class="t-cap"><b style="color:var(--ink)">{{ e.status }}</b> · {{ e.at | dateTime }}@if (e.location) { · {{ e.location }} }</li> }</ol>
@@ -61,6 +71,15 @@ import { statusClass } from '../profile/status';
         }
       </r-state>
     </div>
+    @if (rejectFor(); as o) {
+      <r-sheet title="Odrzuć zwrot" (closed)="rejectFor.set(null)">
+        <p class="t-cap">{{ o.number }} · {{ o.buyerName }}</p>
+        <p class="t-cap">Powód kupującego: {{ o.returnRequest?.reason }}</p>
+        <label class="r-label" for="rj" style="margin-top:12px">Uzasadnienie dla kupującego</label>
+        <div class="r-input area"><textarea id="rj" name="rj" [(ngModel)]="rejectReason"></textarea></div>
+        <button type="button" class="r-btn block" style="margin-top:12px" [disabled]="!rejectReason.trim()" (click)="rejectReturn(o)">Odrzuć zwrot</button>
+      </r-sheet>
+    }
     @if (shipFor(); as o) {
       <r-sheet title="Wysyłka zamówienia" (closed)="shipFor.set(null)">
         <p class="t-cap">{{ o.number }} · {{ o.buyerName }}</p>
@@ -95,6 +114,8 @@ export class SellerOrdersPage {
   protected readonly status = signal<OrderStatus | null>(null);
   protected readonly shipFor = signal<Order | null>(null);
   protected readonly labelBusy = signal(false);
+  protected readonly rejectFor = signal<Order | null>(null);
+  protected rejectReason = '';
   protected readonly carrier = signal('InPost');
   protected readonly track = signal<string | null>(null);
   protected trackingNumber = '';
@@ -102,6 +123,12 @@ export class SellerOrdersPage {
 
   protected readonly orders = apiResource({ params: () => ({ status: this.status() }), stream: ({ params }) => this.api.order.listSellerOrders(params.status) });
   protected readonly tracking = apiResource({ params: () => this.track() ?? undefined, stream: ({ params }) => this.api.shipping.getTracking(params) });
+
+  /** Arkusz wysyłki: numer z przesyłki tego zamówienia albo pusty, nigdy z poprzednio otwartego zamówienia. */
+  protected openShip(o: Order): void {
+    this.trackingNumber = o.trackingNumber ?? '';
+    this.shipFor.set(o);
+  }
 
   /** Paczkomat tylko przez InPost; przy kurierze dowolny przewoźnik. */
   protected carriersFor(o: Order): string[] {
@@ -158,13 +185,25 @@ export class SellerOrdersPage {
     if (ok) this.api.order.changeStatus(o.id, 'Anulowane').subscribe({ next: () => (this.toast.show(`${o.number}: anulowane, środki wracają do kupującego`), this.orders.reload()), error: (e) => this.toast.error(e) });
   }
 
-  /** Cała pozostała kwota; backend odpowiada 409, gdy pieniądze za to zamówienie już wróciły. */
+  protected rejectReturn(o: Order): void {
+    this.api.order.rejectReturn(o.id, this.rejectReason.trim()).subscribe({
+      next: () => {
+        this.rejectFor.set(null);
+        this.rejectReason = '';
+        this.toast.show(`${o.number}: zwrot odrzucony`);
+        this.orders.reload();
+      },
+      error: (e) => this.toast.error(e),
+    });
+  }
+
+  /** Cała pozostała kwota; backend odpowiada 409, gdy pieniądze za to zamówienie już wróciły. Przy zgłoszonym zwrocie to jego przyjęcie. */
   protected async refund(o: Order): Promise<void> {
     if (!o.paymentId) return;
     const ok = await this.confirm.ask({ title: 'Zwrócić środki?', message: `Kupujący dostanie zwrot za ${o.number} (do ${formatMoney(o.total)}).`, confirm: 'Zwróć środki', danger: true });
     if (!ok) return;
     this.api.payment.refund(o.paymentId, o.id).subscribe({
-      next: (p) => this.toast.show(`Zwrócono ${formatMoney(p.refunded ?? o.total)}`),
+      next: (p) => (this.toast.show(`Zwrócono ${formatMoney(p.refunded ?? o.total)}`), this.orders.reload()),
       // 409 („już zwrócone”, „nie zostało jeszcze wysłane”): sama treść z serwera, bez tytułu „Nie udało się zapisać”.
       error: (e) => (describeError(e).status === 409 ? this.toast.show(describeError(e).detail, 'error') : this.toast.error(e)),
     });

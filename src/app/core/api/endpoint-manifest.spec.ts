@@ -12,12 +12,14 @@ import { ENDPOINTS } from './endpoint-manifest';
 const concrete = (path: string) => path.replace(/\{\w+\}/g, 'x');
 
 /**
- * Pokrycie mikroserwisów: frontend zna każdy publiczny endpoint z README serwisów (165 = 179 HTTP − 10 /internal − 3 webhooki
- * − 1 callback OAuth), każdy klient wysyła dokładnie właściwą metodę i ścieżkę, a mock ma dla każdego handler.
+ * Pokrycie mikroserwisów: frontend zna każdy publiczny endpoint z README serwisów (166 = 165 z dokumentu architektury, czyli
+ * 179 HTTP − 10 /internal − 3 webhooki − 1 callback OAuth, plus odrzucenie zwrotu w order-service), każdy klient wysyła
+ * dokładnie właściwą metodę i ścieżkę, a mock ma dla każdego handler. Strony symulatorów (/payments/sandbox, /shipping/sandbox)
+ * otwiera przeglądarka, nie klient API, więc ich tu nie ma.
  */
 describe('endpoint manifest', () => {
-  it('obejmuje 165 publicznych endpointów bez duplikatów', () => {
-    expect(ENDPOINTS.length).toBe(165);
+  it('obejmuje 166 publicznych endpointów bez duplikatów', () => {
+    expect(ENDPOINTS.length).toBe(166);
     const keys = new Set(ENDPOINTS.map((e) => `${e.verb} ${e.path}`));
     expect(keys.size).toBe(ENDPOINTS.length);
   });

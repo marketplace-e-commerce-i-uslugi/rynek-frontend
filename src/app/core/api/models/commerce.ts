@@ -97,6 +97,19 @@ export interface Order {
   shippingTotal?: Money;
   shipping?: { methodId: string; name: string; pickupPointId?: string | null; pickupPoint?: string | null } | null;
   trackingNumber?: string | null;
+  /** Zgłoszenie zwrotu przez kupującego; brak, gdy go nie było. */
+  returnRequest?: ReturnRequest | null;
+}
+
+export type ReturnStatus = 'Zgłoszony' | 'Odrzucony' | 'Pieniądze zwrócone';
+
+export interface ReturnRequest {
+  status: ReturnStatus;
+  reason: string;
+  requestedAt: IsoDateTime;
+  /** Uzasadnienie odrzucenia od sprzedawcy. */
+  decision?: string | null;
+  decidedAt?: IsoDateTime | null;
 }
 
 export interface OrderTimelineEntry {

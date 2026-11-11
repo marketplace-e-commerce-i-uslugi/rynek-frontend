@@ -122,10 +122,19 @@ export const ORDER_MOCKS = [
     order.status = 'Anulowane';
     return order;
   }),
-  route('order', 'POST', '/api/v1/orders/{orderId}/returns', ({ db, params }) => {
+  route('order', 'POST', '/api/v1/orders/{orderId}/returns', ({ db, params, body }) => {
     const order = findOrder(db, params['orderId']);
     if (!order || order.status !== 'Zrealizowane') throw new MockHttpError(409, 'Zwrot zgłosisz po odebraniu zamówienia.');
-    return undefined;
+    if (order.returnRequest) throw new MockHttpError(409, 'Zwrot tego zamówienia jest już zgłoszony. Czekamy na odpowiedź sprzedawcy.');
+    order.returnRequest = { status: 'Zgłoszony', reason: body?.reason ?? '', requestedAt: new Date().toISOString() };
+    return order;
+  }),
+  route('order', 'POST', '/api/v1/seller/orders/{orderId}/returns/reject', ({ db, params, body }) => {
+    const order = findOrder(db, params['orderId']);
+    if (!order) throw new MockHttpError(404, 'Nie znaleźliśmy tego zamówienia.');
+    if (order.returnRequest?.status !== 'Zgłoszony') throw new MockHttpError(409, 'Kupujący nie zgłosił zwrotu tego zamówienia.');
+    order.returnRequest = { ...order.returnRequest, status: 'Odrzucony', decision: body?.reason ?? '', decidedAt: new Date().toISOString() };
+    return order;
   }),
   route('order', 'GET', '/api/v1/seller/orders', ({ db, query }) => {
     const status = query.get('status');

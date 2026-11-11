@@ -27,8 +27,14 @@ export class OrderApi extends ApiClient {
     return this.http.post<Order>(this.url(`/orders/${enc(orderId)}/cancel`), { reason });
   }
 
-  requestReturn(orderId: Id, reason: string): Observable<void> {
-    return this.http.post<void>(this.url(`/orders/${enc(orderId)}/returns`), { reason });
+  /** Zwrot zamówienia zrealizowanego, najwyżej 14 dni od doręczenia. Odpowiedź: zamówienie z `returnRequest`. */
+  requestReturn(orderId: Id, reason: string): Observable<Order> {
+    return this.http.post<Order>(this.url(`/orders/${enc(orderId)}/returns`), { reason });
+  }
+
+  /** Sprzedawca odrzuca zgłoszony zwrot z uzasadnieniem. Przyjęcie zwrotu to `payment.refund`. */
+  rejectReturn(orderId: Id, reason: string): Observable<Order> {
+    return this.http.post<Order>(this.url(`/seller/orders/${enc(orderId)}/returns/reject`), { reason });
   }
 
   listSellerOrders(status?: OrderStatus | null, cursor?: string | null): Observable<CursorPage<Order>> {

@@ -168,6 +168,7 @@ export const ENDPOINTS: EndpointEntry[] = [
   { service: 'order', verb: 'GET', path: '/api/v1/seller/orders', java: 'SellerOrdersController.listOrders', call: (a) => a.order.listSellerOrders() },
   { service: 'order', verb: 'POST', path: '/api/v1/seller/orders/{orderId}/ship', java: 'SellerOrdersController.markShipped', call: (a) => a.order.markShipped(x, x) },
   { service: 'order', verb: 'POST', path: '/api/v1/seller/orders/{orderId}/status', java: 'SellerOrdersController.changeStatus', call: (a) => a.order.changeStatus(x, 'W drodze') },
+  { service: 'order', verb: 'POST', path: '/api/v1/seller/orders/{orderId}/returns/reject', java: 'SellerOrdersController.rejectReturn', call: (a) => a.order.rejectReturn(x, x) },
 
   // payment-service
   { service: 'payment', verb: 'GET', path: '/api/v1/payments/methods', java: 'PaymentsController.listPaymentMethods', call: (a) => a.payment.listPaymentMethods() },

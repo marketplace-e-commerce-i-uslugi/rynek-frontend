@@ -23,6 +23,7 @@ import { statusClass } from './status';
   imports: [FormsModule, RouterLink, Icon, PageHeader, StateView, Sheet, MoneyPipe, ShortDatePipe, DateTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
+    .ret { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-muted); display: grid; gap: 2px; }
     .timeline { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
     .timeline li { display: flex; gap: 8px; align-items: center; }
     .stars { display: flex; gap: 4px; }
@@ -48,10 +49,19 @@ import { statusClass } from './status';
               @if (o.status === 'Oczekuje na płatność') { <a class="r-btn sm" routerLink="/zamowienie" [queryParams]="{ orders: o.id }">Zapłać</a> }
               @if (o.status === 'Oczekuje na płatność' || o.status === 'Do wysłania') { <button type="button" class="r-btn sm danger" (click)="cancel(o)">Anuluj</button> }
               @if (o.status === 'Zrealizowane') {
-                <button type="button" class="r-btn sm ghost" (click)="returnFor.set(o)">Zgłoś zwrot</button>
+                @if (!o.returnRequest) { <button type="button" class="r-btn sm ghost" (click)="returnFor.set(o)">Zgłoś zwrot</button> }
                 @if (!o.reviewed) { <button type="button" class="r-btn sm" (click)="reviewFor.set(o); rating.set(5)">Wystaw opinię</button> }
               }
             </div>
+            @if (o.returnRequest; as r) {
+              <div class="ret" role="status">
+                <div class="row"><b class="grow">Zwrot: {{ r.status }}</b><span class="t-cap">{{ r.requestedAt | shortDate }}</span></div>
+                <div class="t-cap">Twój powód: {{ r.reason }}</div>
+                @if (r.status === 'Zgłoszony') { <div class="t-cap">Sprzedawca odpowie na zgłoszenie. Odeślij produkt dopiero po jego decyzji.</div> }
+                @if (r.status === 'Odrzucony') { <div class="t-cap">Sprzedawca: {{ r.decision }}</div> }
+                @if (r.status === 'Pieniądze zwrócone') { <div class="t-cap">Sprzedawca przyjął zwrot i oddał pieniądze.</div> }
+              </div>
+            }
             @if (open() === o.id) {
               <div style="margin-top:10px">
                 <div class="t-over">Pozycje</div>
@@ -97,6 +107,7 @@ import { statusClass } from './status';
     }
     @if (returnFor(); as o) {
       <r-sheet title="Zgłoś zwrot" (closed)="returnFor.set(null)">
+        <p class="t-cap" style="margin:0 0 10px">Masz 14 dni od doręczenia. Sprzedawca przyjmie zwrot i odda pieniądze albo odrzuci go z uzasadnieniem.</p>
         <label class="r-label" for="rr">Powód zwrotu</label>
         <div class="r-input area"><textarea id="rr" name="rr" [(ngModel)]="returnReason"></textarea></div>
         <button type="button" class="r-btn block" style="margin-top:12px" [disabled]="!returnReason.trim()" (click)="requestReturn(o)">Wyślij zgłoszenie</button>
@@ -156,6 +167,7 @@ export class OrdersPage {
         this.returnFor.set(null);
         this.returnReason = '';
         this.toast.show('Zgłoszenie zwrotu wysłane do sprzedawcy');
+        this.orders.reload();
       },
       error: (e) => this.toast.error(e),
     });
