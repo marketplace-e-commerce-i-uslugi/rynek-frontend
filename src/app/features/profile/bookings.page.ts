@@ -34,7 +34,16 @@ import { statusClass } from './status';
               <dt>Adres</dt><dd>{{ b.address }}</dd>
               <dt>Szac. cena</dt><dd>{{ b.estimatedPrice | money }}@if (b.deposit.amount) { (zaliczka {{ b.deposit | money }}) }</dd>
             </dl>
+            @if (b.status === 'Inny termin') {
+              <p class="t-cap" role="status" style="margin:8px 0 0">Usługodawca proponuje {{ b.start | dateTime }}@if (b.requestedStart) { zamiast {{ b.requestedStart | dateTime }}}. Przyjmij termin albo anuluj rezerwację.</p>
+            }
+            @if (b.status === 'Czeka na zaliczkę') {
+              <p class="t-cap" role="status" style="margin:8px 0 0">Wpłać zaliczkę@if (b.holdUntil) { do {{ b.holdUntil | dateTime }}}, inaczej termin się zwolni.</p>
+            }
+            @if (b.status === 'Anulowana' && b.cancelReason) { <p class="t-cap" style="margin:8px 0 0">{{ b.cancelReason }}</p> }
             <div class="row wrap-row" style="margin-top:10px;gap:8px">
+              @if (b.status === 'Inny termin') { <button type="button" class="r-btn sm" (click)="acceptProposal(b)">Przyjmij termin</button> }
+              @if (b.status === 'Czeka na zaliczkę') { <a class="r-btn sm accent" [routerLink]="['/rezerwacja', b.offerId]" [queryParams]="{ rezerwacja: b.id }">Zapłać zaliczkę</a> }
               @if (b.status !== 'Anulowana' && b.status !== 'Wykonana') {
                 <button type="button" class="r-btn sm secondary" (click)="ics(b)"><r-icon name="calendar" [size]="16" />Do kalendarza</button>
                 <button type="button" class="r-btn sm danger" (click)="cancel(b)">Anuluj</button>
@@ -65,6 +74,10 @@ export class BookingsPage {
   protected readonly rating = signal(5);
   protected text = '';
   protected readonly cls = statusClass;
+
+  protected acceptProposal(b: Booking): void {
+    this.api.booking.acceptProposal(b.id).subscribe({ next: () => (this.toast.show('Termin przyjęty'), this.bookings.reload()), error: (e) => this.toast.error(e) });
+  }
 
   protected cancel(b: Booking): void {
     this.api.booking.cancelBooking(b.id).subscribe({ next: () => (this.toast.show('Rezerwacja anulowana'), this.bookings.reload()), error: (e) => this.toast.error(e) });

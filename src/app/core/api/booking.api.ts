@@ -40,6 +40,11 @@ export class BookingApi extends ApiClient {
     return this.http.post<Booking>(this.url(`/bookings/${enc(bookingId)}/cancel`), { reason });
   }
 
+  /** Klient przyjmuje termin zaproponowany przez usługodawcę („Inny termin” → „Potwierdzona”). */
+  acceptProposal(bookingId: Id): Observable<Booking> {
+    return this.http.post<Booking>(this.url(`/bookings/${enc(bookingId)}/accept-proposal`), null);
+  }
+
   getCalendarEvent(bookingId: Id): Observable<HttpResponse<Blob>> {
     return this.http.get(this.url(`/bookings/${enc(bookingId)}/calendar.ics`), { observe: 'response', responseType: 'blob' });
   }

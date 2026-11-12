@@ -40,14 +40,19 @@ const DAYS = ['', 'Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'S
           @for (b of bookings.value()?.items ?? []; track b.id) {
             <article class="r-card" style="margin-bottom:10px">
               <div class="row"><b class="grow">{{ b.offerTitle }}</b><span [class]="'r-status ' + cls(b.status)">{{ b.status }}</span></div>
-              <dl class="kv" style="margin-top:8px"><dt>Klient</dt><dd>{{ b.customerName }}</dd><dt>Termin</dt><dd>{{ b.start | dateTime }}</dd><dt>Adres</dt><dd>{{ b.address }}</dd>@if (b.notes) { <dt>Uwagi</dt><dd>{{ b.notes }}</dd> }<dt>Szac. cena</dt><dd>{{ b.estimatedPrice | money }}</dd></dl>
+              <dl class="kv" style="margin-top:8px"><dt>Klient</dt><dd>{{ b.customerName }}</dd><dt>Termin</dt><dd>{{ b.start | dateTime }}</dd><dt>Adres</dt><dd>{{ b.address }}</dd>@if (b.notes) { <dt>Uwagi</dt><dd>{{ b.notes }}</dd> }<dt>Szac. cena</dt><dd>{{ b.estimatedPrice | money }}@if (b.deposit.amount) { (zaliczka {{ b.deposit | money }} wpłacona) }</dd></dl>
+              @if (b.status === 'Inny termin') { <p class="t-cap" role="status" style="margin:8px 0 0">Zaproponowałeś {{ b.start | dateTime }}@if (b.requestedStart) { zamiast {{ b.requestedStart | dateTime }}}. Czekamy na odpowiedź klienta.</p> }
+              @if (b.status === 'Anulowana' && b.cancelReason) { <p class="t-cap" style="margin:8px 0 0">{{ b.cancelReason }}</p> }
               <div class="acts">
+                @if (b.status === 'Oczekuje') { <button type="button" class="r-btn sm" (click)="act(b, 'accept')">Zaakceptuj</button> }
                 @if (b.status === 'Oczekuje' || b.status === 'Inny termin') {
-                  <button type="button" class="r-btn sm" (click)="act(b, 'accept')">Zaakceptuj</button>
                   <button type="button" class="r-btn sm ghost" (click)="proposeFor.set(b); proposeAt = ''">Zaproponuj inny termin</button>
                   <button type="button" class="r-btn sm danger" (click)="act(b, 'decline')">Odrzuć</button>
                 }
-                @if (b.status === 'Potwierdzona') { <button type="button" class="r-btn sm" (click)="act(b, 'complete')">Oznacz jako wykonane</button> }
+                @if (b.status === 'Potwierdzona') {
+                  <button type="button" class="r-btn sm" (click)="act(b, 'complete')">Oznacz jako wykonane</button>
+                  <button type="button" class="r-btn sm danger" (click)="cancel(b)">Anuluj</button>
+                }
               </div>
             </article>
           }
@@ -71,7 +76,7 @@ const DAYS = ['', 'Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'S
                   } @else {
                     <span class="t-cap" style="grid-column:span 2">Nieczynne</span>
                   }
-                  <button type="button" class="r-sw" role="switch" [class.on]="!!hours(a, d)" [attr.aria-checked]="!!hours(a, d)" [attr.aria-label]="dayName(d) + ' — dostępny'" (click)="toggleDay(d)"></button>
+                  <button type="button" class="r-sw" role="switch" [class.on]="!!hours(a, d)" [attr.aria-checked]="!!hours(a, d)" [attr.aria-label]="dayName(d) + (hours(a, d) ? ' — dostępny' : ' — nieczynny')" (click)="toggleDay(d)"></button>
                 </div>
               }
               <label class="r-label" for="slot" style="margin-top:12px">Długość slotu (min)</label>
@@ -97,7 +102,7 @@ export class SellerBookingsPage {
   readonly usluga = input<string | undefined>(undefined);
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
-  protected readonly statuses: { label: string; value: BookingStatus | null }[] = [{ label: 'Wszystkie', value: null }, { label: 'Oczekuje', value: 'Oczekuje' }, { label: 'Potwierdzone', value: 'Potwierdzona' }, { label: 'Wykonane', value: 'Wykonana' }];
+  protected readonly statuses: { label: string; value: BookingStatus | null }[] = [{ label: 'Wszystkie', value: null }, { label: 'Oczekuje', value: 'Oczekuje' }, { label: 'Inny termin', value: 'Inny termin' }, { label: 'Potwierdzone', value: 'Potwierdzona' }, { label: 'Wykonane', value: 'Wykonana' }, { label: 'Anulowane', value: 'Anulowana' }];
   protected readonly tab = signal<'list' | 'availability'>('list');
   protected readonly status = signal<BookingStatus | null>(null);
   protected readonly proposeFor = signal<Booking | null>(null);
@@ -151,6 +156,10 @@ export class SellerBookingsPage {
   protected act(b: Booking, action: 'accept' | 'decline' | 'complete'): void {
     const label = { accept: 'Rezerwacja potwierdzona', decline: 'Rezerwacja odrzucona', complete: 'Oznaczono jako wykonane — klient dostanie prośbę o opinię' }[action];
     this.api.booking[action](b.id).subscribe({ next: () => (this.toast.show(label), this.bookings.reload()), error: (e) => this.toast.error(e) });
+  }
+
+  protected cancel(b: Booking): void {
+    this.api.booking.cancelBooking(b.id).subscribe({ next: () => (this.toast.show('Rezerwacja anulowana, zaliczka wraca do klienta'), this.bookings.reload()), error: (e) => this.toast.error(e) });
   }
 
   protected propose(b: Booking): void {

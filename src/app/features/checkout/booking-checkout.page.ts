@@ -17,6 +17,7 @@ import { PaymentStep } from './payment-step';
 /**
  * Screen08 Rezerwacja usługi: termin (booking /slots), adres i uwagi, szacowana cena, zaliczka (np. 20%).
  * booking: POST /bookings (Idempotency-Key, krótkie przetrzymanie slotu); payment: POST /payments (BOOKING), /blik.
+ * ?rezerwacja=<id>: zaliczka dla istniejącej rezerwacji („Czeka na zaliczkę”), bez tworzenia nowej.
  */
 @Component({
   selector: 'r-booking-checkout-page',
@@ -73,6 +74,7 @@ import { PaymentStep } from './payment-step';
 export class BookingCheckoutPage {
   readonly offerId = input.required<string>();
   readonly startParam = input<string | undefined>(undefined, { alias: 'start' });
+  readonly bookingParam = input<string | undefined>(undefined, { alias: 'rezerwacja' });
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
@@ -83,23 +85,28 @@ export class BookingCheckoutPage {
   protected readonly busy = signal(false);
   protected readonly pending = signal<Payment | null>(null);
   private booking: Booking | null = null;
+  private paymentId: string | undefined;
   protected address = '';
   protected notes = '';
 
   protected readonly offer = apiResource({ params: () => this.offerId(), stream: ({ params }) => this.api.catalog.getOffer(params) });
   private readonly addresses = apiResource({ stream: () => this.api.identity.listAddresses() });
+  private readonly existing = apiResource({ params: () => this.bookingParam(), stream: ({ params }) => this.api.booking.getBooking(params) });
   protected readonly slots = apiResource({
     params: () => ({ id: this.offerId(), month: this.month() }),
     stream: ({ params }) => this.api.booking.listFreeSlots(params.id, params.month.toISOString(), new Date(params.month.getFullYear(), params.month.getMonth() + 1, 0, 23, 59).toISOString()),
   });
 
   protected readonly depositPercent = computed(() => this.offer.value()?.service?.depositPercent ?? 0);
+  /** Jak w booking-service: przy cenie za godzinę cena „od” razy czas usługi, w innych jednostkach cena „od”. */
   protected readonly estimate = computed(() => {
+    const b = this.existing.value();
+    if (b) return b.estimatedPrice;
     const s = this.offer.value()?.service;
     if (!s) return pln(0);
-    return pln(s.priceFrom.amount * (s.unit === 'm²' ? 20 : s.unit === 'godz.' ? 4 : 1));
+    return pln(s.unit.trim().toLowerCase().startsWith('godz') ? Math.round((s.priceFrom.amount * s.durationMin) / 60) : s.priceFrom.amount);
   });
-  protected readonly deposit = computed(() => pln(Math.round((this.estimate().amount * this.depositPercent()) / 100)));
+  protected readonly deposit = computed(() => this.existing.value()?.deposit ?? pln(Math.round((this.estimate().amount * this.depositPercent()) / 100)));
   protected readonly depositText = computed(() => formatMoney(this.deposit()));
 
   constructor() {
@@ -115,14 +122,25 @@ export class BookingCheckoutPage {
       const a = this.addresses.value()?.find((x) => x.isDefault) ?? this.addresses.value()?.[0];
       if (a && !this.address) this.address = `${a.street}, ${a.city}`;
     });
+    effect(() => {
+      const b = this.existing.value();
+      if (b) {
+        this.booking = b;
+        this.start.set(b.start);
+        this.address = b.address;
+        this.notes = b.notes ?? '';
+        const d = new Date(b.start);
+        this.month.set(new Date(d.getFullYear(), d.getMonth(), 1));
+      }
+    });
   }
 
   protected book(): void {
     const start = this.start();
     if (!start) return;
     this.busy.set(true);
-    this.api.booking
-      .createBooking({ offerId: this.offerId(), start, address: this.address.trim(), notes: this.notes.trim() || undefined })
+    const existing = this.existing.value();
+    (existing ? of(existing) : this.api.booking.createBooking({ offerId: this.offerId(), start, address: this.address.trim(), notes: this.notes.trim() || undefined }))
       .pipe(
         switchMap((booking) => {
           this.booking = booking;
@@ -134,6 +152,7 @@ export class BookingCheckoutPage {
       .subscribe({
         next: (payment) => {
           this.busy.set(false);
+          this.paymentId = payment?.id;
           if (payment?.status === 'WAITING_FOR_BLIK') this.pending.set(payment);
           else if (payment?.redirectUrl) location.href = payment.redirectUrl;
           else this.finish();
@@ -146,6 +165,6 @@ export class BookingCheckoutPage {
   }
 
   protected finish(): void {
-    void this.router.navigate(['/zamowienie/potwierdzenie'], { queryParams: { booking: this.booking?.id } });
+    void this.router.navigate(['/zamowienie/potwierdzenie'], { queryParams: { booking: this.booking?.id, payment: this.paymentId ?? this.pending()?.id } });
   }
 }

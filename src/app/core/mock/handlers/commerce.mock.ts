@@ -269,6 +269,13 @@ export const BOOKING_MOCKS = [
     booking.status = 'Anulowana';
     return booking;
   }),
+  route('booking', 'POST', '/api/v1/bookings/{bookingId}/accept-proposal', ({ db, params }) => {
+    const booking = findBooking(db, params['bookingId']);
+    if (!booking) throw new MockHttpError(404, 'Nie znaleźliśmy tej rezerwacji.');
+    if (booking.status !== 'Inny termin') throw new MockHttpError(409, 'Usługodawca nie zaproponował innego terminu.');
+    booking.status = 'Potwierdzona';
+    return booking;
+  }),
   route('booking', 'GET', '/api/v1/bookings/{bookingId}/calendar.ics', ({ db, params }) => {
     const booking = findBooking(db, params['bookingId']);
     const stamp = (iso: string) => iso.replace(/[-:]/g, '').replace(/\.\d{3}/, '');

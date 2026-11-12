@@ -189,6 +189,7 @@ export const ENDPOINTS: EndpointEntry[] = [
   { service: 'booking', verb: 'GET', path: '/api/v1/bookings/mine', java: 'BookingsController.listMyBookings', call: (a) => a.booking.listMyBookings() },
   { service: 'booking', verb: 'GET', path: '/api/v1/bookings/{bookingId}', java: 'BookingsController.getBooking', call: (a) => a.booking.getBooking(x) },
   { service: 'booking', verb: 'POST', path: '/api/v1/bookings/{bookingId}/cancel', java: 'BookingsController.cancelBooking', call: (a) => a.booking.cancelBooking(x) },
+  { service: 'booking', verb: 'POST', path: '/api/v1/bookings/{bookingId}/accept-proposal', java: 'BookingsController.acceptProposal', call: (a) => a.booking.acceptProposal(x) },
   { service: 'booking', verb: 'GET', path: '/api/v1/bookings/{bookingId}/calendar.ics', java: 'BookingsController.getCalendarEvent', call: (a) => a.booking.getCalendarEvent(x) },
   { service: 'booking', verb: 'GET', path: '/api/v1/seller/bookings', java: 'SellerBookingsController.listBookings', call: (a) => a.booking.listSellerBookings() },
   { service: 'booking', verb: 'POST', path: '/api/v1/seller/bookings/{bookingId}/accept', java: 'SellerBookingsController.accept', call: (a) => a.booking.accept(x) },

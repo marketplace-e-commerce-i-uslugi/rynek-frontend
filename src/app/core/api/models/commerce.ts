@@ -186,7 +186,8 @@ export interface Slot {
   free: boolean;
 }
 
-export type BookingStatus = 'Oczekuje' | 'Potwierdzona' | 'Inny termin' | 'Anulowana' | 'Wykonana';
+/** „Czeka na zaliczkę”: termin przetrzymany na wpłatę zaliczki (10 min), potem rezerwacja wygasa. */
+export type BookingStatus = 'Czeka na zaliczkę' | 'Oczekuje' | 'Potwierdzona' | 'Inny termin' | 'Anulowana' | 'Wykonana';
 
 export interface Booking {
   id: Id;
@@ -201,6 +202,13 @@ export interface Booking {
   estimatedPrice: Money;
   deposit: Money;
   reviewed?: boolean;
+  end?: IsoDateTime;
+  /** Termin wybrany przez klienta, gdy usługodawca zaproponował inny (`start` to propozycja). */
+  requestedStart?: IsoDateTime | null;
+  /** Do kiedy termin czeka na zaliczkę. */
+  holdUntil?: IsoDateTime | null;
+  cancelReason?: string | null;
+  paymentId?: Id | null;
 }
 
 export interface CreateBookingRequest {

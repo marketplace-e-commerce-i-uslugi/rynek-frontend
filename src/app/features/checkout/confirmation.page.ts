@@ -23,8 +23,17 @@ import { StateView } from '../../ui/state-view';
         <r-state [res]="booking">
           @if (booking.value(); as b) {
             <p class="muted" style="margin:6px 0 16px">{{ b.offerTitle }} · {{ b.start | dateTime }}</p>
-            <p><span class="r-status" [class.ok]="b.status === 'Potwierdzona'" [class.warn]="b.status === 'Oczekuje'">{{ b.status }}</span></p>
-            <p class="t-cap" style="margin-top:8px">Przypomnimy Ci dzień wcześniej. Usługodawca może zaproponować inny termin.</p>
+            <p><span [class]="'r-status ' + cls(b.status)">{{ b.status }}</span></p>
+            @if (bookingPayment.value(); as p) {
+              <p class="muted" style="margin-top:8px">Zaliczka {{ p.amount | money }} — {{ paymentText(p.status) }}</p>
+              @if (p.status === 'FAILED' && p.reason) { <p class="t-cap" role="alert">{{ p.reason }}</p> }
+            }
+            @if (b.status === 'Czeka na zaliczkę') {
+              <p class="t-cap" role="alert" style="margin-top:8px">Termin czeka na zaliczkę@if (b.holdUntil) { do {{ b.holdUntil | dateTime }}}, potem się zwolni.</p>
+              <a class="r-btn accent" style="margin-top:8px" [routerLink]="['/rezerwacja', b.offerId]" [queryParams]="{ rezerwacja: b.id }">Zapłać zaliczkę</a>
+            } @else {
+              <p class="t-cap" style="margin-top:8px">Usługodawca potwierdzi termin albo zaproponuje inny.</p>
+            }
             <div class="row" style="justify-content:center;margin-top:16px;flex-wrap:wrap">
               <button type="button" class="r-btn secondary" (click)="ics(b.id)"><r-icon name="calendar" [size]="20" />Dodaj do kalendarza</button>
               <a class="r-btn" routerLink="/profil/rezerwacje">Moje rezerwacje</a>
@@ -71,6 +80,10 @@ export class ConfirmationPage {
       }),
   });
   protected readonly booking = apiResource({ params: () => this.bookingId(), stream: ({ params }) => this.api.booking.getBooking(params) });
+  protected readonly bookingPayment = apiResource({
+    params: () => (this.bookingId() && this.paymentId() ? this.paymentId() : undefined),
+    stream: ({ params }) => this.api.payment.getPayment(params),
+  });
 
   protected ics(id: string): void {
     this.api.booking.getCalendarEvent(id).subscribe({

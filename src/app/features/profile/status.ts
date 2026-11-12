@@ -4,6 +4,7 @@ import type { BookingStatus, OrderStatus } from '../../core/api/models';
 export function statusClass(status: OrderStatus | BookingStatus): string {
   switch (status) {
     case 'Do wysłania':
+    case 'Czeka na zaliczkę':
     case 'Oczekuje':
     case 'Oczekuje na płatność':
     case 'Inny termin':
