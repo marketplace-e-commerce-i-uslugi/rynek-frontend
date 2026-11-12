@@ -50,7 +50,7 @@ import { Thumb } from './thumb';
         @if (variant() === 'compact') {
           <h3 class="r-title"><a [routerLink]="['/oferta', o.id]" (click)="opened.emit(o)">{{ o.title }}</a></h3>
           <div class="r-price">{{ price() }}</div>
-          <div class="r-meta">{{ o.channel.name }} · <r-rating [rating]="o.rating" /> · {{ o.location }}</div>
+          <div class="r-meta">{{ o.channel.name }} · <r-rating [rating]="o.rating" />@if (o.location) { · {{ o.location }}}</div>
           @if (o.type === 'SERVICE') { <ng-container [ngTemplateOutlet]="slotTpl" /> }
         } @else {
           <div class="r-offer-body">
@@ -61,7 +61,7 @@ import { Thumb } from './thumb';
               <div class="r-meta">
                 {{ o.channel.name }}
                 @if (o.channel.verified) { <r-icon name="shield" [size]="14" tone="brandc" /><span class="sr-only">(zweryfikowany)</span> }
-                · <r-rating [rating]="o.rating" /> · {{ o.location }}
+                · <r-rating [rating]="o.rating" />@if (o.location) { · {{ o.location }}}
               </div>
               @if (o.type === 'SERVICE') { <ng-container [ngTemplateOutlet]="slotTpl" /> }
             </div>

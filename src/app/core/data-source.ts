@@ -1,6 +1,6 @@
 import { computed, Injectable, signal } from '@angular/core';
 
-export type MockReason = 'mock-mode' | 'not-implemented' | 'service-down';
+export type MockReason = 'mock-mode' | 'not-implemented' | 'service-down' | 'sample-id';
 
 export interface MockedCall {
   /** Np. „GET /api/v1/offers/{offerId}”. */

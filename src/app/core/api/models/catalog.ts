@@ -56,6 +56,8 @@ export interface Offer extends OfferCard {
   delivery?: { fromPrice: Money; eta: string } | null;
   service?: ServiceDetails | null;
   questionsCount: number;
+  /** Czy zalogowany oglądający polubił ofertę; brak dla gościa. */
+  liked?: boolean | null;
   createdAt: IsoDateTime;
 }
 

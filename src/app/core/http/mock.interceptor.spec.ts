@@ -29,11 +29,18 @@ describe('mockInterceptor', () => {
 
   it('auto: przy 501 z backendu odpowiada mock i zapisuje to w trackerze', async () => {
     setup('auto');
-    const res = firstValueFrom(http.get<Offer>('/api/v1/offers/of-wiertarka'));
-    backend.expectOne('/api/v1/offers/of-wiertarka').flush(null, NOT_IMPLEMENTED);
-    const offer = await res;
+    const res = firstValueFrom(http.get<{ questions: unknown[] }>('/api/v1/offers/6f1c2a3e-1111-4222-8333-444455556666/questions'));
+    backend.expectOne('/api/v1/offers/6f1c2a3e-1111-4222-8333-444455556666/questions').flush(null, NOT_IMPLEMENTED);
+    await res;
+    expect(tracker.mocked()).toEqual([{ endpoint: 'GET /api/v1/offers/{offerId}/questions', service: 'engagement', reason: 'not-implemented' }]);
+  });
+
+  it('auto: identyfikator z danych przykładowych idzie od razu do mocka, bez wołania backendu', async () => {
+    setup('auto');
+    const offer = await firstValueFrom(http.get<Offer>('/api/v1/offers/of-wiertarka'));
+    backend.expectNone('/api/v1/offers/of-wiertarka');
     expect(offer.title).toContain('Wiertarka');
-    expect(tracker.mocked()).toEqual([{ endpoint: 'GET /api/v1/offers/{offerId}', service: 'catalog', reason: 'not-implemented' }]);
+    expect(tracker.mocked()).toEqual([{ endpoint: 'GET /api/v1/offers/{offerId}', service: 'catalog', reason: 'sample-id' }]);
   });
 
   it('auto: gdy backend odpowiada danymi, zostają prawdziwe dane', async () => {

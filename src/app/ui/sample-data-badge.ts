@@ -8,6 +8,7 @@ const REASON: Record<MockReason, string> = {
   'mock-mode': 'tryb przykładowy',
   'not-implemented': 'brak implementacji (501)',
   'service-down': 'serwis niedostępny',
+  'sample-id': 'przykładowy identyfikator',
 };
 
 /**

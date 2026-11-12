@@ -106,7 +106,7 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
                     <div class="r-card menu-pop" role="menu">
                       <button type="button" role="menuitem" (click)="like()"><r-icon name="like" [size]="20" />{{ liked() ? 'Cofnij polubienie' : 'Polub' }}</button>
                       <button type="button" role="menuitem" (click)="share()"><r-icon name="share" [size]="20" />Udostępnij</button>
-                      <button type="button" role="menuitem" (click)="reportOpen.set(true); menuOpen.set(false)"><r-icon name="flag" [size]="20" />Zgłoś ofertę</button>
+                      @if (!isOwn()) { <button type="button" role="menuitem" (click)="reportOpen.set(true); menuOpen.set(false)"><r-icon name="flag" [size]="20" />Zgłoś ofertę</button> }
                     </div>
                   }
                 </div>
@@ -188,7 +188,7 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
                             <div class="q-actions">
                               <button type="button" (click)="likeQuestion(q)"><r-icon name="like" [size]="14" /> Przydatne ({{ q.likes }})</button>
                               @if (q.mine) {
-                                <button type="button" (click)="editing.set(q.id); editText = q.text">Edytuj</button>
+                                @if (!q.answer) { <button type="button" (click)="editing.set(q.id); editText = q.text">Edytuj</button> }
                                 <button type="button" (click)="deleteQuestion(q)">Usuń</button>
                               }
                               @if (isOwn() && !q.answer) { <button type="button" (click)="answering.set(q.id)">Odpowiedz</button> }
@@ -354,6 +354,10 @@ export class OfferPage {
   protected readonly phoneHref = computed(() => (this.about.value()?.phone ? `tel:${this.about.value()!.phone!.replace(/\s/g, '')}` : null));
 
   constructor() {
+    effect(() => {
+      const liked = this.offer()?.liked;
+      if (liked != null) this.liked.set(liked);
+    });
     effect(() => {
       const ids = new Set((this.savedList.value()?.items ?? []).map((o) => o.id));
       this.saved.set(ids.has(this.id()));

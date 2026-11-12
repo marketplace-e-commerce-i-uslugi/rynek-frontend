@@ -18,7 +18,7 @@ import { StateView } from '../../ui/state-view';
     <div class="page narrow">
       <h1 class="t-h1" style="margin-bottom:12px">Opinie</h1>
       @if (summary.value(); as s) {
-        <div class="r-card row" style="gap:16px"><div class="t-display">{{ s.average.toFixed(1).replace('.', ',') }}</div><div class="t-cap">{{ s.count | compact }} opinii · {{ s.distribution['5'] | compact }} × 5★</div></div>
+        <div class="r-card row" style="gap:16px"><div class="t-display">{{ s.average.toFixed(1).replace('.', ',') }}</div><div class="t-cap">Liczba opinii: {{ s.count | compact }} · z oceną 5★: {{ s.distribution['5'] | compact }}</div></div>
       }
       <r-state [res]="reviews" emptyTitle="Brak opinii" emptyIcon="star">
         @for (r of reviews.value()?.items ?? []; track r.id) {
