@@ -6,7 +6,7 @@ import { MoneyPipe, ShortDatePipe } from '../../core/format/format.pipes';
 import { ToastService } from '../../core/toast.service';
 import { StateView } from '../../ui/state-view';
 
-/** Wypłaty: payment GET /seller/balance, /seller/payouts, PUT /seller/payout-account. */
+/** Wypłaty: payment GET /seller/balance, /seller/payouts, GET i PUT /seller/payout-account. */
 @Component({
   selector: 'r-seller-payouts-page',
   imports: [FormsModule, StateView, MoneyPipe, ShortDatePipe],
@@ -46,6 +46,18 @@ export class SellerPayoutsPage {
   protected holder = '';
   protected iban = '';
   protected readonly spaces = /\s/g;
+
+  constructor() {
+    // 404 oznacza brak zapisanego rachunku: formularz zostaje pusty.
+    this.api.payment.getPayoutAccount().subscribe({
+      next: (a) => {
+        this.holder = a.holder;
+        this.iban = a.iban;
+        this.cdr.markForCheck();
+      },
+      error: () => undefined,
+    });
+  }
 
   /** Backend sprawdza sumę kontrolną IBAN i zwraca numer w grupach po 4 znaki. OnPush: pola zmienione w callbacku trzeba oznaczyć do odświeżenia. */
   protected saveAccount(): void {

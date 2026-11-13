@@ -193,6 +193,10 @@ export const PAYMENT_MOCKS = [
     { id: 'po-1', amount: pln(1_130_000), createdAt: new Date(Date.now() - 30 * 86_400_000).toISOString(), status: 'Wypłacono' },
   ])),
   route('payment', 'GET', '/api/v1/seller/balance', () => ({ available: pln(836_000), pending: pln(213_800) })),
+  route('payment', 'GET', '/api/v1/seller/payout-account', ({ db }) => {
+    if (!db.payoutAccount) throw new MockHttpError(404, 'Nie dodano jeszcze rachunku do wypłat.');
+    return db.payoutAccount;
+  }),
   route('payment', 'PUT', '/api/v1/seller/payout-account', ({ db, body }) => (db.payoutAccount = body)),
 ];
 

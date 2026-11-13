@@ -51,6 +51,9 @@ import { statusClass } from '../profile/status';
               </div>
             }
             <div class="acts">
+              @if (o.status === 'Do wysłania' && !o.shipmentId && o.shipping?.methodId !== 'pickup') {
+                <button type="button" class="r-btn sm" (click)="openShip(o)"><r-icon name="box" [size]="16" />Utwórz etykietę</button>
+              }
               @if (o.status === 'Do wysłania') {
                 <button type="button" class="r-btn sm" (click)="openShip(o)"><r-icon name="truck" [size]="16" />Oznacz jako wysłane</button>
               }

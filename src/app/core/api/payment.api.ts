@@ -40,6 +40,10 @@ export class PaymentApi extends ApiClient {
     return this.http.get<Balance>(this.url('/seller/balance'));
   }
 
+  getPayoutAccount(): Observable<PayoutAccount> {
+    return this.http.get<PayoutAccount>(this.url('/seller/payout-account'));
+  }
+
   setPayoutAccount(body: PayoutAccount): Observable<PayoutAccount> {
     return this.http.put<PayoutAccount>(this.url('/seller/payout-account'), body);
   }
