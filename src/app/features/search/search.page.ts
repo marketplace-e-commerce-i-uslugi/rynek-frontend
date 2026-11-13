@@ -39,7 +39,7 @@ function sameCount(a: SearchFilters, b: SearchFilters): boolean {
   styles: `
     .layout { display: grid; gap: 16px; }
     @media (min-width: 900px) { .layout { grid-template-columns: 260px minmax(0, 1fr); } .layout aside { border-right: 1px solid var(--line); padding-right: 16px; } }
-    .sugg { list-style: none; margin: 4px 0 0; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-raised); position: absolute; left: 0; right: 0; z-index: 10; }
+    .sugg { list-style: none; margin: 4px 0 0; padding: 4px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-raised); position: absolute; top: 100%; left: 0; right: 0; z-index: 45; }
     .sugg button { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; min-height: 44px; padding: 0 12px; border: 0; background: none; cursor: pointer; color: var(--ink); border-radius: var(--radius-sm); }
     .sugg button:hover { background: var(--surface-muted); }
     .results-grid { display: grid; gap: 16px; }
@@ -247,13 +247,21 @@ export class SearchPage {
 
   protected saveSearch(): void {
     const f = this.filters();
-    this.api.search.createSavedSearch({ label: f.q ?? 'Wyszukiwanie', filters: f, notify: true }).subscribe({
+    this.api.search.createSavedSearch({ label: this.savedLabel(f), filters: f, notify: true }).subscribe({
       next: () => {
         this.toast.show('Zapisano wyszukiwanie — powiadomimy Cię o nowych ofertach');
         this.saved.reload();
       },
       error: (e) => this.toast.error(e),
     });
+  }
+
+  private savedLabel(f: SearchFilters): string {
+    const parts = [f.q ?? 'Wyszukiwanie'];
+    if (f.priceMin !== undefined || f.priceMax !== undefined) parts.push(`${f.priceMin ?? 0}–${f.priceMax ?? '∞'} zł`);
+    if (f.city) parts.push(f.city);
+    if (f.condition) parts.push(f.condition);
+    return parts.join(', ');
   }
 
   protected deleteSaved(id: string): void {

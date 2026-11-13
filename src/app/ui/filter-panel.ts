@@ -1,5 +1,8 @@
-import { ChangeDetectionStrategy, Component, effect, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, input, output, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { debounceTime, distinctUntilChanged, of, Subject, switchMap } from 'rxjs';
+import { Apis } from '../core/api/apis';
 import type { Category, FacetValue, OfferCondition, OfferType, SearchFilters } from '../core/api/models';
 import { NumberPipe, PluralPipe } from '../core/format/format.pipes';
 import { Icon } from './icon';
@@ -53,7 +56,8 @@ const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszko
     <fieldset>
       <legend class="t-over">Lokalizacja</legend>
       <div class="row">
-        <label class="r-input grow"><r-icon name="pin" [size]="20" /><span class="sr-only">Miejscowość</span><input placeholder="Miejscowość" [ngModel]="draft().city ?? ''" (ngModelChange)="patch({ city: $event || undefined })" /></label>
+        <label class="r-input grow"><r-icon name="pin" [size]="20" /><span class="sr-only">Miejscowość</span><input placeholder="Miejscowość" autocomplete="off" [attr.list]="cityListId" [ngModel]="draft().city ?? ''" (ngModelChange)="patch({ city: $event || undefined }); cityQuery.next($event ?? '')" />
+          <datalist [id]="cityListId">@for (l of cityHits(); track l.city) { <option [value]="l.city">{{ l.region }}</option> }</datalist></label>
         <label class="r-input" style="width:120px"><span class="sr-only">Promień</span>
           <select [ngModel]="draft().radiusKm ?? ''" (ngModelChange)="patch({ radiusKm: num($event) })">
             <option value="">+0 km</option><option [ngValue]="10">+10 km</option><option [ngValue]="30">+30 km</option><option [ngValue]="50">+50 km</option><option [ngValue]="100">+100 km</option>
@@ -122,6 +126,14 @@ export class FilterPanel {
   protected readonly ratings = [4.5, 4.0];
   protected readonly types: { value: OfferType; label: string }[] = [{ value: 'PRODUCT', label: 'Produkt' }, { value: 'SERVICE', label: 'Usługa' }];
   protected readonly draft = signal<SearchFilters>({});
+  private static nextId = 0;
+  private readonly api = inject(Apis);
+  protected readonly cityListId = `f-cities-${FilterPanel.nextId++}`;
+  protected readonly cityQuery = new Subject<string>();
+  protected readonly cityHits = toSignal(
+    this.cityQuery.pipe(debounceTime(200), distinctUntilChanged(), switchMap((q) => (q.trim().length >= 2 ? this.api.search.searchLocations(q.trim()) : of([])))),
+    { initialValue: [] },
+  );
 
   constructor() {
     effect(() => this.draft.set({ ...this.filters() }));

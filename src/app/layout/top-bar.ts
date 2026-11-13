@@ -1,6 +1,8 @@
-import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { NavigationEnd, Router, RouterLink } from '@angular/router';
+import { filter } from 'rxjs';
 import { AuthStore } from '../core/auth/auth.store';
 import { CartStore } from '../core/stores/cart.store';
 import { SessionCounts } from '../core/stores/session-counts';
@@ -36,7 +38,7 @@ import { SampleDataBadge } from '../ui/sample-data-badge';
         <form class="r-search grow only-web" role="search" (ngSubmit)="search()">
           <r-icon name="search" [size]="20" />
           <label class="sr-only" for="top-q">Szukaj produktów i usług</label>
-          <input id="top-q" name="q" type="search" placeholder="Szukaj produktów i usług" [(ngModel)]="q" autocomplete="off" />
+          <input id="top-q" name="q" type="search" placeholder="Szukaj produktów i usług" [ngModel]="q()" (ngModelChange)="q.set($event)" autocomplete="off" />
         </form>
       } @else {
         <span class="grow"></span>
@@ -61,7 +63,7 @@ import { SampleDataBadge } from '../ui/sample-data-badge';
         @if (auth.user(); as user) {
           <a class="ib only-web" routerLink="/profil" [attr.aria-label]="'Profil: ' + user.displayName"><r-avatar [name]="user.displayName" [src]="user.avatarUrl" size="sm" /></a>
         } @else if (!auth.isLoggedIn()) {
-          <a class="r-btn sm ghost" routerLink="/logowanie" [queryParams]="{ next: router.url }">Zaloguj się</a>
+          <a class="r-btn sm ghost" routerLink="/logowanie" [queryParams]="{ next: router.url.startsWith('/logowanie') ? null : router.url }">Zaloguj się</a>
         }
       </div>
     </header>
@@ -77,10 +79,17 @@ export class TopBar {
   protected readonly counts = inject(SessionCounts);
   protected readonly theme = inject(ThemeService);
   protected readonly router = inject(Router);
-  protected q = '';
+  protected readonly q = signal('');
+
+  constructor() {
+    // Pole w nagłówku pokazuje bieżące zapytanie z adresu (po wyborze podpowiedzi albo filtrów).
+    this.router.events.pipe(filter((e) => e instanceof NavigationEnd), takeUntilDestroyed()).subscribe(() => {
+      this.q.set(this.router.url.startsWith('/szukaj') ? String(this.router.parseUrl(this.router.url).queryParams['q'] ?? '') : '');
+    });
+  }
 
   protected search(): void {
-    const q = this.q.trim();
+    const q = this.q().trim();
     if (q) void this.router.navigate(['/szukaj'], { queryParams: { q } });
   }
 }
