@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { tap } from 'rxjs';
 import { Router } from '@angular/router';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
+import { SerialSaver } from '../../core/http/serial-saver';
 import type { NotificationSettings, Role } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
 import { ThemeService } from '../../core/theme.service';
@@ -116,6 +118,13 @@ export class SettingsPage {
   protected location = '';
 
   private readonly settings = apiResource({ stream: () => this.api.notification.getSettings() });
+  /** Ostatni stan potwierdzony przez serwer: do niego wracamy, gdy zapis się nie uda. */
+  private confirmed: NotificationSettings | null = null;
+  /** PUT niesie komplet ustawień, więc zapisy idą po jednym: inaczej wygrywa żądanie, które dotrze ostatnie, a nie najnowsze. */
+  private readonly notifSaver = new SerialSaver<NotificationSettings>(
+    (value) => this.api.notification.setSettings(value).pipe(tap((saved) => (this.confirmed = saved))),
+    (e) => (this.notif.set(this.confirmed), this.toast.error(e)),
+  );
 
   constructor() {
     effect(() => {
@@ -126,7 +135,10 @@ export class SettingsPage {
       this.phone = u.phone ?? '';
       this.roles.set(new Set(u.roles));
     });
-    effect(() => this.notif.set(this.settings.value() ?? null));
+    effect(() => {
+      this.confirmed = this.settings.value() ?? null;
+      this.notif.set(this.confirmed);
+    });
   }
 
   protected saveProfile(): void {
@@ -165,9 +177,11 @@ export class SettingsPage {
     this.api.identity.setPreferences({ interests: [], location: this.location || null, theme: this.theme.theme() }).subscribe({ next: () => this.toast.show('Preferencje zapisane'), error: (e) => this.toast.error(e) });
   }
 
+  /** Zmiana od razu w widoku (kolejne kliknięcia budują się na aktualnym stanie), zapis przez {@link SerialSaver}. */
   protected patchNotif(change: Partial<NotificationSettings>): void {
     const next = { ...this.notif()!, ...change };
-    this.api.notification.setSettings(next).subscribe({ next: (s) => this.notif.set(s), error: (e) => this.toast.error(e) });
+    this.notif.set(next);
+    this.notifSaver.push(next);
   }
 
   protected patchCategory(key: keyof NotificationSettings['categories']): void {
