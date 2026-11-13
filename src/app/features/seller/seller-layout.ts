@@ -22,7 +22,8 @@ import { SELLER_NAV } from '../../ui/nav-items';
     .bottom { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; }
     @media (min-width: 800px) {
       .side { display: block; position: sticky; top: 64px; height: calc(100vh - 64px); }
-      .side ::ng-deep .r-side { width: 200px; height: 100%; }
+      /* 232 px jak w głównym menu: przy 200 px plakietka licznika wiadomości przycinała napis „Wiadomości”. */
+      .side ::ng-deep .r-side { width: 232px; height: 100%; }
       .tabs, .bottom { display: none; }
       main { padding-bottom: 24px; }
     }

@@ -26,7 +26,10 @@ import { TopBar } from './top-bar';
     }
     @media (min-width: 800px) and (max-width: 1099px) {
       .side ::ng-deep .r-side { width: 76px; }
-      .side ::ng-deep .r-side .label, .side ::ng-deep .r-side .r-side-h, .side ::ng-deep .r-side .more, .side ::ng-deep .r-side .r-dot { display: none; }
+      .side ::ng-deep .r-side .label, .side ::ng-deep .r-side .r-side-h, .side ::ng-deep .r-side .more { display: none; }
+      /* Licznik wiadomości zostaje widoczny jako plakietka na rogu ikony (dolna nawigacja jest od 800 px schowana). */
+      .side ::ng-deep .r-side a { position: relative; }
+      .side ::ng-deep .r-side .r-dot { position: absolute; top: 4px; right: 12px; margin: 0; }
     }
   `,
   template: `
