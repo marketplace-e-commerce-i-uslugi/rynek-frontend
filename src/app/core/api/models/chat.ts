@@ -25,7 +25,10 @@ export interface ChatMessage {
   text: string;
   sentAt: IsoDateTime;
   status: 'Wysłano' | 'Przeczytano';
+  /** Podpisany, krótko ważny adres załącznika (odświeżenie wątku wystawia nowy). */
   attachmentUrl?: string | null;
+  /** Typ załącznika: obraz pokazujemy w dymku, resztę (np. PDF) jako link. */
+  attachmentContentType?: string | null;
   priceOffer?: PriceOffer | null;
 }
 

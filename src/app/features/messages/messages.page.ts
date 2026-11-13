@@ -239,7 +239,7 @@ export class MessagesPage {
       .pipe(
         switchMap((media) => this.api.chat.createMessage(id, { text: `Załącznik: ${file.name}`, attachmentMediaId: media.id })),
       )
-      .subscribe({ next: () => this.history.reload(), error: (e) => this.toast.error(e) });
+      .subscribe({ next: () => (this.history.reload(), this.chats.reload()), error: (e) => this.toast.error(e) });
   }
 
   protected proposePrice(): void {
@@ -254,6 +254,7 @@ export class MessagesPage {
         this.priceOpen.set(false);
         this.priceText = '';
         this.history.reload();
+        this.chats.reload();
       },
       error: (e) => this.toast.error(e),
     });

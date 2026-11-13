@@ -10,6 +10,7 @@ import { MoneyPipe, TimePipe } from '../core/format/format.pipes';
   host: { style: 'display:contents' },
   styles: `
     .po { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+    .att { display: block; max-width: 240px; max-height: 240px; margin-top: 8px; border-radius: var(--radius-md); object-fit: cover; }
     .meta { align-self: flex-start; }
     .meta.me { align-self: flex-end; }
   `,
@@ -17,6 +18,13 @@ import { MoneyPipe, TimePipe } from '../core/format/format.pipes';
     @let m = message();
     <div class="r-msg" [class.me]="m.mine">
       {{ m.text }}
+      @if (m.attachmentUrl; as url) {
+        @if (m.attachmentContentType?.startsWith('image/')) {
+          <a [href]="url" target="_blank" rel="noopener"><img class="att" [src]="url" [alt]="m.text" loading="lazy" /></a>
+        } @else {
+          <a class="t-cap" [href]="url" target="_blank" rel="noopener">Otwórz plik</a>
+        }
+      }
       @if (m.priceOffer; as po) {
         <div class="po">
           <span class="r-status" [class.ok]="po.status === 'ACCEPTED'" [class.bad]="po.status === 'DECLINED'">
