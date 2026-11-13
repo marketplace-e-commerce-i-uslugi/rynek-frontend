@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -8,7 +8,7 @@ import { Apis } from '../../core/api/apis';
 import type { ChatMessage, ChatRole } from '../../core/api/models';
 import { parseZloty, pln } from '../../core/format/format';
 import { RelativeDayPipe } from '../../core/format/format.pipes';
-import { ChatRealtimeService } from '../../core/realtime/chat-realtime.service';
+import { type ChatEvent, ChatRealtimeService } from '../../core/realtime/chat-realtime.service';
 import { SessionCounts } from '../../core/stores/session-counts';
 import { ToastService } from '../../core/toast.service';
 import { Avatar } from '../../ui/avatar';
@@ -104,6 +104,7 @@ import { Thumb } from '../../ui/thumb';
                     <p class="t-cap" style="text-align:center">Zacznij rozmowę. Nie podawaj numeru telefonu, dopóki nie chcesz.</p>
                   }
                 </div>
+                @if (typing()) { <p class="t-cap" role="status" style="padding:0 16px">{{ c.counterpart.name }} pisze…</p> }
                 @if (c.blocked) {
                   <p class="composer t-cap" role="status">Rozmowa jest zablokowana.</p>
                 } @else {
@@ -117,7 +118,7 @@ import { Thumb } from '../../ui/thumb';
                       <label class="r-btn icon ghost" style="cursor:pointer" aria-label="Dodaj załącznik">
                         <r-icon name="attach" /><input type="file" accept="image/*" class="sr-only" (change)="attach($event)" />
                       </label>
-                      <label class="r-input grow" style="border-radius:24px"><span class="sr-only">Wiadomość</span><input name="text" placeholder="Napisz wiadomość" [(ngModel)]="text" autocomplete="off" (input)="realtime.sendTyping(c.id)" /></label>
+                      <label class="r-input grow" style="border-radius:24px"><span class="sr-only">Wiadomość</span><input name="text" placeholder="Napisz wiadomość" [(ngModel)]="text" autocomplete="off" (input)="realtime.sendTyping(c.id)" (keydown.enter)="onEnter($event)" /></label>
                       <button type="submit" class="r-btn icon" [disabled]="!text.trim() || sending()" aria-label="Wyślij"><r-icon name="send" /></button>
                     </form>
                   </div>
@@ -161,6 +162,10 @@ export class MessagesPage {
   protected readonly priceOpen = signal(false);
   protected readonly blockOpen = signal(false);
   private readonly live = signal<ChatMessage[]>([]);
+  /** Rozmówca pisze (zdarzenie z WebSocketu); gaśnie po 4 s bez kolejnego sygnału. */
+  protected readonly typing = signal(false);
+  private typingTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly receiptTimers = new Set<ReturnType<typeof setTimeout>>();
   protected text = '';
   protected priceText = '';
 
@@ -171,25 +176,37 @@ export class MessagesPage {
     params: () => (this.chat.value() ? (this.chat.value()!.offer?.type === 'SERVICE' ? 'service' : 'offer') : undefined),
     stream: ({ params }) => this.api.chat.getQuickReplies(params),
   });
-  protected readonly messages = computed(() => [...(this.history.value()?.items ?? []), ...this.live().filter((m) => m.chatId === this.id())]);
+  /** Historia z REST plus wiadomości z WebSocketu, których historia jeszcze nie zawiera (po odświeżeniu nie dublują się). */
+  protected readonly messages = computed(() => {
+    const history = this.history.value()?.items ?? [];
+    const known = new Set(history.map((m) => m.id));
+    return [...history, ...this.live().filter((m) => m.chatId === this.id() && !known.has(m.id))];
+  });
 
   constructor() {
     this.realtime.connect();
-    this.realtime.events.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((e) => {
-      if (e.type === 'message' && e.message) this.live.update((l) => [...l, e.message!]);
-      if (e.chatId !== this.id()) this.chats.reload();
+    this.realtime.events.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((e) => this.onLive(e));
+    inject(DestroyRef).onDestroy(() => {
+      clearTimeout(this.typingTimer);
+      this.clearReceiptTimers();
     });
     // Wejście w wątek oznacza go jako przeczytany.
     effect(() => {
       const id = this.id();
       if (!id) return;
       this.live.set([]);
-      this.api.chat.markAsRead(id).subscribe({
-        next: () => {
-          this.counts.refresh();
-          this.chats.reload();
-        },
-        error: () => undefined,
+      this.typing.set(false);
+      this.clearReceiptTimers();
+      this.markRead(id);
+    });
+    // Po (ponownym) połączeniu z kanałem na żywo dociągamy to, co mogło przyjść, zanim subskrypcja zaczęła działać.
+    effect(() => {
+      if (this.realtime.status() !== 'online') return;
+      untracked(() => {
+        const id = this.id();
+        if (!id) return;
+        this.refreshHistory();
+        this.markRead(id);
       });
     });
     effect(() => {
@@ -198,8 +215,92 @@ export class MessagesPage {
     });
   }
 
+  /**
+   * Zdarzenia z chat-service: wiadomość w otwartej rozmowie od razu jest przeczytana (rozmówca zobaczy „Przeczytano”),
+   * w innej podbija liczniki i listę; „przeczytano” od rozmówcy odświeża statusy; „pisze…” pokazuje wskaźnik.
+   */
+  private onLive(e: ChatEvent): void {
+    const open = e.chatId === this.id();
+    if (e.type === 'typing') {
+      if (open) this.showTyping();
+      return;
+    }
+    if (e.type === 'read') {
+      if (open) this.refreshHistory();
+      return;
+    }
+    if (e.message && open) {
+      this.live.update((l) => [...l, e.message!]);
+      this.typing.set(false);
+      // Lista i liczniki dopiero po zapisie „przeczytano”, inaczej odczyt może wyprzedzić zapis i pokazać stary licznik.
+      this.markRead(e.chatId);
+      return;
+    }
+    this.counts.refresh();
+    this.chats.reload();
+  }
+
+  /** Oznacza rozmowę jako przeczytaną, a po odpowiedzi serwera odświeża liczniki i listę rozmów. */
+  private markRead(chatId: string): void {
+    this.api.chat.markAsRead(chatId).subscribe({
+      next: () => {
+        this.counts.refresh();
+        this.chats.reload();
+      },
+      error: () => undefined,
+    });
+  }
+
+  /** Odświeża historię; Angular odrzuca `reload()` w trakcie pierwszego ładowania, więc wtedy ponawiamy za chwilę. */
+  private refreshHistory(retries = 3): void {
+    if (this.history.reload() || retries <= 0) return;
+    this.receiptTimer(() => this.refreshHistory(retries - 1), 300);
+  }
+
+  /**
+   * Zdarzenie „przeczytano” może przepaść (rozmówca dopiero się łączy) albo wyprzedzić odpowiedź na wysyłkę, więc po wysyłce
+   * sprawdzamy status jeszcze kilka razy, dopóki któraś z moich wiadomości ma „Wysłano”. To tylko 3 odczyty na wiadomość.
+   */
+  private recheckReceipt(): void {
+    for (const delay of [1500, 5000, 15000]) {
+      this.receiptTimer(() => {
+        if (this.messages().some((m) => m.mine && m.status === 'Wysłano')) this.refreshHistory();
+      }, delay);
+    }
+  }
+
+  private receiptTimer(action: () => void, delay: number): void {
+    const timer = setTimeout(() => {
+      this.receiptTimers.delete(timer);
+      action();
+    }, delay);
+    this.receiptTimers.add(timer);
+  }
+
+  private clearReceiptTimers(): void {
+    this.receiptTimers.forEach((timer) => clearTimeout(timer));
+    this.receiptTimers.clear();
+  }
+
+  private showTyping(): void {
+    this.typing.set(true);
+    clearTimeout(this.typingTimer);
+    this.typingTimer = setTimeout(() => this.typing.set(false), 4000);
+  }
+
   protected price(o: Parameters<typeof offerPrice>[0]): string {
     return offerPrice(o);
+  }
+
+  /**
+   * Enter wysyła od razu, bez czekania na odblokowanie przycisku „Wyślij”: przeglądarka nie wysyła formularza, gdy jego
+   * domyślny przycisk jest wyłączony, a ten odblokowuje się dopiero po odświeżeniu widoku (po szybkim wpisaniu tekstu Enter
+   * bywał ignorowany, a kolejny tekst doklejał się do poprzedniego). Podczas składania znaków (IME) Enter zatwierdza tekst.
+   */
+  protected onEnter(event: Event): void {
+    if ((event as KeyboardEvent).isComposing) return;
+    event.preventDefault();
+    this.send();
   }
 
   protected quick(q: string): void {
@@ -220,8 +321,9 @@ export class MessagesPage {
       next: () => {
         this.text = '';
         this.sending.set(false);
-        this.history.reload();
+        this.refreshHistory();
         this.chats.reload();
+        this.recheckReceipt();
       },
       error: (e) => {
         this.sending.set(false);
@@ -239,7 +341,7 @@ export class MessagesPage {
       .pipe(
         switchMap((media) => this.api.chat.createMessage(id, { text: `Załącznik: ${file.name}`, attachmentMediaId: media.id })),
       )
-      .subscribe({ next: () => (this.history.reload(), this.chats.reload()), error: (e) => this.toast.error(e) });
+      .subscribe({ next: () => (this.refreshHistory(), this.chats.reload(), this.recheckReceipt()), error: (e) => this.toast.error(e) });
   }
 
   protected proposePrice(): void {
@@ -253,8 +355,9 @@ export class MessagesPage {
       next: () => {
         this.priceOpen.set(false);
         this.priceText = '';
-        this.history.reload();
+        this.refreshHistory();
         this.chats.reload();
+        this.recheckReceipt();
       },
       error: (e) => this.toast.error(e),
     });
@@ -265,7 +368,7 @@ export class MessagesPage {
     (accept ? this.api.chat.acceptPriceOffer(id, priceOfferId) : this.api.chat.declinePriceOffer(id, priceOfferId)).subscribe({
       next: () => {
         this.toast.show(accept ? 'Propozycja przyjęta' : 'Propozycja odrzucona');
-        this.history.reload();
+        this.refreshHistory();
       },
       error: (e) => this.toast.error(e),
     });
