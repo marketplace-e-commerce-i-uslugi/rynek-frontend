@@ -108,6 +108,7 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
                     <div class="r-card menu-pop" role="menu">
                       <button type="button" role="menuitem" (click)="like()"><r-icon name="like" [size]="20" />{{ liked() ? 'Cofnij polubienie' : 'Polub' }}</button>
                       <button type="button" role="menuitem" (click)="share()"><r-icon name="share" [size]="20" />Udostępnij</button>
+                      @if (!isOwn()) { <button type="button" role="menuitem" (click)="notInterested()"><r-icon name="close" [size]="20" />Nie interesuje mnie</button> }
                       @if (!isOwn()) { <button type="button" role="menuitem" (click)="reportOpen.set(true); menuOpen.set(false)"><r-icon name="flag" [size]="20" />Zgłoś ofertę</button> }
                     </div>
                   }
@@ -444,6 +445,16 @@ export class OfferPage {
   protected share(): void {
     this.menuOpen.set(false);
     navigator.clipboard?.writeText(location.href).then(() => this.toast.show('Link skopiowany'), () => this.toast.show(location.href, 'info'));
+  }
+
+  /** Zdarzenie dla feedu: oferta znika z poleceń zalogowanego (feed-service pomija ją na Starcie). */
+  protected notInterested(): void {
+    this.menuOpen.set(false);
+    if (!this.requireLogin()) return;
+    this.api.feed.recordEvents([{ type: 'NOT_INTERESTED', offerId: this.id() }]).subscribe({
+      next: () => this.toast.show('Nie pokażemy Ci tej oferty w poleceniach'),
+      error: (e) => this.toast.error(e),
+    });
   }
 
   protected report(): void {
