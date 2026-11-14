@@ -137,7 +137,7 @@ export class BookingCheckoutPage {
 
   protected book(): void {
     const start = this.start();
-    if (!start) return;
+    if (!start || this.busy()) return;
     this.busy.set(true);
     const existing = this.existing.value();
     (existing ? of(existing) : this.api.booking.createBooking({ offerId: this.offerId(), start, address: this.address.trim(), notes: this.notes.trim() || undefined }))

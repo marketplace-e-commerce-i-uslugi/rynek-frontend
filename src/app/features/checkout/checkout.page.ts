@@ -227,7 +227,8 @@ export class CheckoutPage {
 
   protected pay(): void {
     const addressId = this.addressId();
-    if (!addressId) return;
+    // Blokada działa od razu: `disabled` na przycisku pojawia się dopiero po przerysowaniu, a szybki drugi klik złożyłby drugie zamówienie.
+    if (!addressId || this.busy()) return;
     this.busy.set(true);
     this.payError.set(null);
     const offerId = this.offerId();

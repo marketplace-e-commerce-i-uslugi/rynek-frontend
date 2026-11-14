@@ -5,7 +5,7 @@ import { Router, RouterLink } from '@angular/router';
 import { debounceTime, distinctUntilChanged, of, Subject, switchMap, timer } from 'rxjs';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
-import type { SearchFilters } from '../../core/api/models';
+import type { OfferCard, SearchFilters } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
 import { CompactPipe, NumberPipe, PluralPipe } from '../../core/format/format.pipes';
 import { ToastService } from '../../core/toast.service';
@@ -104,11 +104,17 @@ function sameCount(a: SearchFilters, b: SearchFilters): boolean {
           <r-state [res]="results" skeleton="list" emptyTitle="Nic nie znaleźliśmy" emptyText="Zmień filtry lub zobacz podobne oferty." emptyIcon="search">
             <div class="t-cap" style="margin-bottom:12px"><b style="color:var(--ink)">{{ results.value()?.total | num }} {{ results.value()?.total | plural: 'wynik' : 'wyniki' : 'wyników' }}</b>@if (filters().q) { dla „{{ filters().q }}” }</div>
             <div class="results-grid" [class.grid]="view() === 'grid'">
-              @for (o of results.value()?.items ?? []; track o.id) {
+              @for (o of shownOffers(); track o.id) {
                 <span class="only-mobile"><r-offer-tile [offer]="o" variant="row" /></span>
                 <span class="only-web"><r-offer-tile [offer]="o" [variant]="view() === 'grid' ? 'compact' : 'row'" /></span>
               }
             </div>
+            @if (nextCursor()) {
+              <div style="display:flex;justify-content:center;margin-top:20px">
+                <button type="button" class="r-btn" [disabled]="loadingMore()" (click)="loadMore()">{{ loadingMore() ? 'Ładowanie…' : 'Pokaż więcej' }}</button>
+              </div>
+            }
+            @if (moreError()) { <p class="t-cap" style="text-align:center;color:var(--danger, #b3261e)">Nie udało się wczytać kolejnych ofert. Spróbuj ponownie.</p> }
           </r-state>
 
           @if (auth.isLoggedIn() && (saved.value() ?? []).length) {
@@ -169,6 +175,37 @@ export class SearchPage {
   });
 
   protected readonly results = apiResource({ params: () => this.filters(), stream: ({ params }) => this.api.search.searchOffers(params) });
+  /** Kolejne strony wyników (kursor); pierwsza strona jest w `results`, a zmiana filtrów czyści resztę. */
+  private readonly extra = signal<{ items: OfferCard[]; nextCursor: string | null } | undefined>(undefined);
+  protected readonly loadingMore = signal(false);
+  protected readonly moreError = signal(false);
+  protected readonly shownOffers = computed(() => {
+    const first = this.results.value()?.items ?? [];
+    const more = this.extra()?.items ?? [];
+    const seen = new Set(first.map((o) => o.id));
+    return [...first, ...more.filter((o) => !seen.has(o.id))];
+  });
+  protected readonly nextCursor = computed(() => (this.extra() ? this.extra()!.nextCursor : (this.results.value()?.nextCursor ?? null)));
+
+  protected loadMore(): void {
+    const cursor = this.nextCursor();
+    if (!cursor || this.loadingMore()) return;
+    const filters = this.filters();
+    this.loadingMore.set(true);
+    this.moreError.set(false);
+    this.api.search.searchOffers({ ...filters, cursor }).subscribe({
+      next: (page) => {
+        if (this.filters() !== filters) return;
+        this.extra.set({ items: [...(this.extra()?.items ?? []), ...page.items], nextCursor: page.nextCursor });
+        this.loadingMore.set(false);
+      },
+      error: () => {
+        this.loadingMore.set(false);
+        this.moreError.set(true);
+      },
+    });
+  }
+
   /** Szkic z panelu filtrów przed „Pokaż”: przycisk podaje liczbę wyników dla szkicu, a nie dla zastosowanych filtrów. */
   protected readonly draft = signal<SearchFilters | undefined>(undefined);
   private readonly previewFilters = computed(() => {
@@ -210,6 +247,9 @@ export class SearchPage {
     effect(() => {
       this.filters();
       this.draft.set(undefined);
+      this.extra.set(undefined);
+      this.loadingMore.set(false);
+      this.moreError.set(false);
     });
   }
 
