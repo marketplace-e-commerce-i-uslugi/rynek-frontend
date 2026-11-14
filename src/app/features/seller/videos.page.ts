@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
@@ -86,10 +86,21 @@ import { Thumb } from '../../ui/thumb';
   `,
 })
 export class SellerVideosPage {
+  /** ?tiktok=connected|denied|error — wynik zgody na stronie TikToka (redirect z backendu). */
+  readonly tiktok = input<string | null>(null);
   private readonly api = inject(Apis);
   private readonly auth = inject(AuthStore);
   private readonly toast = inject(ToastService);
   protected readonly post = signal<TiktokPost | null>(null);
+
+  constructor() {
+    effect(() => {
+      const result = this.tiktok();
+      if (result === 'connected') this.toast.show('Konto TikTok połączone');
+      else if (result === 'denied') this.toast.show('Nie połączono konta TikTok: odmówiono zgody', 'info');
+      else if (result === 'error') this.toast.show('Nie udało się połączyć konta TikTok. Spróbuj ponownie.', 'info');
+    });
+  }
 
   protected readonly connection = apiResource({ stream: () => this.api.tiktok.getConnection() });
   protected readonly tiktokVideos = apiResource({ params: () => (this.connection.value()?.connected ? true : undefined), stream: () => this.api.tiktok.listMyVideos() });

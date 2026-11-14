@@ -24,7 +24,7 @@ import { Icon } from './icon';
       @if (badge()) {
         <span class="r-badge tl">{{ badge() }}</span>
       }
-      @if (durationSec() !== null && durationSec() !== undefined) {
+      @if (durationSec()) {
         <span class="r-badge br"><span class="sr-only">Film, czas trwania </span>{{ durationSec() | duration }}</span>
       } @else if (label()) {
         <span class="r-badge br">{{ label() }}</span>
