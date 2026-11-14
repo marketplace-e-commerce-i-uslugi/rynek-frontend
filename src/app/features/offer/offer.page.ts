@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
+import { cursorPager } from '../../core/api/cursor-pager';
 import type { Question } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
 import { EmbedUrlPipe } from '../../core/format/embed-url.pipe';
@@ -13,6 +14,7 @@ import { ToastService } from '../../core/toast.service';
 import { Avatar } from '../../ui/avatar';
 import { BookingCalendar } from '../../ui/booking-calendar';
 import { Icon } from '../../ui/icon';
+import { LoadMore } from '../../ui/load-more';
 import { OfferTile, offerPrice } from '../../ui/offer-tile';
 import { Rating } from '../../ui/rating';
 import { Sheet } from '../../ui/sheet';
@@ -29,7 +31,7 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
  */
 @Component({
   selector: 'r-offer-page',
-  imports: [FormsModule, RouterLink, Icon, Avatar, Thumb, OfferTile, Rating, StateView, BookingCalendar, Sheet, CompactPipe, PluralPipe, ShortDatePipe, EmbedUrlPipe],
+  imports: [FormsModule, RouterLink, Icon, Avatar, Thumb, LoadMore, OfferTile, Rating, StateView, BookingCalendar, Sheet, CompactPipe, PluralPipe, ShortDatePipe, EmbedUrlPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .media { margin: 0 -16px; position: relative; }
@@ -259,8 +261,9 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
               <div class="t-over" style="margin:16px 0 8px">Następne</div>
               <r-state [res]="related">
                 <div class="col" style="gap:12px">
-                  @for (r of related.value()?.items ?? []; track r.id) { <r-offer-tile [offer]="r" variant="row" /> }
+                  @for (r of relatedPager.items(); track r.id) { <r-offer-tile [offer]="r" variant="row" /> }
                 </div>
+                <r-load-more [visible]="relatedPager.hasMore()" [loading]="relatedPager.loading()" [failed]="relatedPager.failed()" (more)="relatedPager.loadMore()" />
               </r-state>
             </aside>
           </div>
@@ -329,6 +332,7 @@ export class OfferPage {
   protected readonly reviews = apiResource({ params: () => (this.tab() === 'opinie' ? this.offer()?.channel.id : undefined), stream: ({ params }) => this.api.engagement.listReviews(params) });
   protected readonly ratingSummary = apiResource({ params: () => (this.tab() === 'opinie' ? this.offer()?.channel.id : undefined), stream: ({ params }) => this.api.engagement.getRatingSummary(params) });
   protected readonly related = apiResource({ params: () => (this.offer() ? this.id() : undefined), stream: ({ params }) => this.api.feed.getRelatedOffers(params) });
+  protected readonly relatedPager = cursorPager(() => this.related.value(), (cursor) => this.api.feed.getRelatedOffers(this.id(), cursor), (o) => o.id);
   protected readonly shipping = apiResource({
     params: () => (this.offer()?.type === 'PRODUCT' ? this.id() : undefined),
     stream: ({ params }) => this.api.shipping.listShippingMethods([params]),

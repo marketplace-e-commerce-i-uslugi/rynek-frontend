@@ -65,8 +65,8 @@ export class CatalogApi extends ApiClient {
     return this.http.get<CursorPage<MyOffer>>(this.url('/offers/mine'), { params: query({ status }) });
   }
 
-  listOffers(channelId: Id, sort?: 'newest' | 'popular' | 'cheapest'): Observable<CursorPage<OfferCard>> {
-    return this.http.get<CursorPage<OfferCard>>(this.url('/offers'), { params: query({ channelId, sort }) });
+  listOffers(channelId: Id, sort?: 'newest' | 'popular' | 'cheapest', cursor?: string | null): Observable<CursorPage<OfferCard>> {
+    return this.http.get<CursorPage<OfferCard>>(this.url('/offers'), { params: query({ channelId, sort, cursor }) });
   }
 
   getOffersBatch(ids: Id[]): Observable<OfferCard[]> {

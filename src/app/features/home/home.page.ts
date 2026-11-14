@@ -2,8 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { RouterLink } from '@angular/router';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
+import { cursorPager } from '../../core/api/cursor-pager';
 import type { OfferCard } from '../../core/api/models';
 import { Icon } from '../../ui/icon';
+import { LoadMore } from '../../ui/load-more';
 import { OfferTile } from '../../ui/offer-tile';
 import { ShortTile } from '../../ui/short-tile';
 import { StateView } from '../../ui/state-view';
@@ -14,7 +16,7 @@ import { StateView } from '../../ui/state-view';
  */
 @Component({
   selector: 'r-home-page',
-  imports: [RouterLink, Icon, OfferTile, ShortTile, StateView],
+  imports: [RouterLink, Icon, LoadMore, OfferTile, ShortTile, StateView],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .r-chips { position: sticky; top: 64px; z-index: 5; background: var(--surface); padding: 8px 0; }
@@ -43,6 +45,7 @@ import { StateView } from '../../ui/state-view';
             }
           }
         </div>
+        <r-load-more [visible]="pager.hasMore()" [loading]="pager.loading()" [failed]="pager.failed()" (more)="pager.loadMore()" />
         @if (items().length <= 5 && shorts().length) {
           <section aria-labelledby="shorts-h2">
             <div class="section-h"><r-icon name="play" [size]="20" /><h2 id="shorts-h2" class="t-h2 grow" style="font-size:18px">Shorts</h2></div>
@@ -61,7 +64,8 @@ export class HomePage {
   protected readonly feed = apiResource({ params: () => this.activeChip(), stream: ({ params }) => this.api.feed.getHomeFeed(params) });
   protected readonly shortsFeed = apiResource({ stream: () => this.api.feed.getShortsFeed() });
 
-  protected readonly items = computed(() => this.feed.value()?.items ?? []);
+  private readonly pager = cursorPager(() => this.feed.value(), (cursor) => this.api.feed.getHomeFeed(this.activeChip(), cursor), (i) => i.offer.id);
+  protected readonly items = this.pager.items;
   protected readonly shorts = computed(() => this.shortsFeed.value()?.items ?? []);
 
   protected track(offer: OfferCard): void {

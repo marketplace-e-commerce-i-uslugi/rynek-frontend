@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { Router, RouterLink } from '@angular/router';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
+import { cursorPager } from '../../core/api/cursor-pager';
 import { AuthStore } from '../../core/auth/auth.store';
 import { CompactPipe, PluralPipe, ShortDatePipe } from '../../core/format/format.pipes';
 import { SessionCounts } from '../../core/stores/session-counts';
@@ -9,6 +10,7 @@ import { ToastService } from '../../core/toast.service';
 import { Avatar } from '../../ui/avatar';
 import { ChannelHeader } from '../../ui/channel-header';
 import { Icon } from '../../ui/icon';
+import { LoadMore } from '../../ui/load-more';
 import { OfferTile } from '../../ui/offer-tile';
 import { ShortTile } from '../../ui/short-tile';
 import { StateView } from '../../ui/state-view';
@@ -23,7 +25,7 @@ type Tab = 'oferty' | 'filmy' | 'opinie' | 'o-nas';
  */
 @Component({
   selector: 'r-channel-page',
-  imports: [RouterLink, ChannelHeader, OfferTile, ShortTile, Thumb, Avatar, Icon, StateView, CompactPipe, PluralPipe, ShortDatePipe],
+  imports: [RouterLink, ChannelHeader, OfferTile, ShortTile, Thumb, Avatar, Icon, LoadMore, StateView, CompactPipe, PluralPipe, ShortDatePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .featured { display: grid; gap: 16px; margin: 16px 0; }
@@ -65,7 +67,8 @@ type Tab = 'oferty' | 'filmy' | 'opinie' | 'o-nas';
                   }
                 </div>
                 <r-state [res]="offers" skeleton="grid" emptyTitle="Ten kanał nie ma jeszcze ofert" emptyIcon="box">
-                  <div class="grid">@for (o of offers.value()?.items ?? []; track o.id) { <r-offer-tile [offer]="o" variant="compact" /> }</div>
+                  <div class="grid">@for (o of offerPager.items(); track o.id) { <r-offer-tile [offer]="o" variant="compact" /> }</div>
+                  <r-load-more [visible]="offerPager.hasMore()" [loading]="offerPager.loading()" [failed]="offerPager.failed()" (more)="offerPager.loadMore()" />
                 </r-state>
               }
               @case ('filmy') {
@@ -157,6 +160,7 @@ export class ChannelPage {
   private readonly id = computed(() => this.channel.value()?.id);
   protected readonly own = computed(() => !!this.id() && this.id() === this.auth.user()?.channelId);
   protected readonly offers = apiResource({ params: () => (this.id() ? { id: this.id()!, sort: this.sort() } : undefined), stream: ({ params }) => this.api.catalog.listOffers(params.id, params.sort) });
+  protected readonly offerPager = cursorPager(() => this.offers.value(), (cursor) => this.api.catalog.listOffers(this.id()!, this.sort(), cursor), (o) => o.id);
   protected readonly videos = apiResource({ params: () => this.id(), stream: ({ params }) => this.api.tiktok.getVideos(params) });
   protected readonly reviews = apiResource({ params: () => (this.tab() === 'opinie' ? this.id() : undefined), stream: ({ params }) => this.api.engagement.listReviews(params) });
   protected readonly rating = apiResource({ params: () => (this.tab() === 'opinie' ? this.id() : undefined), stream: ({ params }) => this.api.engagement.getRatingSummary(params) });

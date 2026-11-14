@@ -1,18 +1,20 @@
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
+import { cursorPager } from '../../core/api/cursor-pager';
 import { SessionCounts } from '../../core/stores/session-counts';
 import { ToastService } from '../../core/toast.service';
 import { Avatar } from '../../ui/avatar';
 import { Icon } from '../../ui/icon';
+import { LoadMore } from '../../ui/load-more';
 import { OfferTile } from '../../ui/offer-tile';
 import { StateView } from '../../ui/state-view';
 
 /** Obserwowane (wzór YouTube Subskrypcje): kanały (channel /users/me/following) + nowe oferty z nich (feed /feed/following). */
 @Component({
   selector: 'r-following-page',
-  imports: [RouterLink, Icon, Avatar, OfferTile, StateView],
+  imports: [RouterLink, Icon, Avatar, LoadMore, OfferTile, StateView],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .ch { display: grid; justify-items: center; gap: 6px; width: 88px; text-align: center; font: 600 13px/17px var(--font-sans); }
@@ -38,6 +40,7 @@ import { StateView } from '../../ui/state-view';
         <div class="feed-grid" style="margin-top:12px">
           @for (item of items(); track item.offer.id) { <r-offer-tile [offer]="item.offer" /> }
         </div>
+        <r-load-more [visible]="pager.hasMore()" [loading]="pager.loading()" [failed]="pager.failed()" (more)="pager.loadMore()" />
       </r-state>
     </div>
   `,
@@ -48,7 +51,8 @@ export class FollowingPage {
   private readonly counts = inject(SessionCounts);
   protected readonly channels = apiResource({ stream: () => this.api.channel.listFollowedChannels() });
   protected readonly feed = apiResource({ stream: () => this.api.feed.getFollowingFeed() });
-  protected readonly items = computed(() => this.feed.value()?.items ?? []);
+  private readonly pager = cursorPager(() => this.feed.value(), (cursor) => this.api.feed.getFollowingFeed(cursor), (i) => i.offer.id);
+  protected readonly items = this.pager.items;
 
   protected bell(channelId: string, on: boolean): void {
     this.api.channel.updateFollowNotifications(channelId, on).subscribe({
