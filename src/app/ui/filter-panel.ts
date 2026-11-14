@@ -23,6 +23,9 @@ const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszko
     fieldset { border: 0; margin: 0; padding: 0; }
     legend { padding: 0; }
     .clear { border: 0; background: none; color: var(--brand); font-weight: 700; cursor: pointer; min-height: 44px; }
+    .r-input { min-width: 0; }
+    .r-input input, .r-input select { min-width: 0; width: 100%; }
+    .r-input.grow { flex: 1 1 0; }
     .cnt { margin-left: auto; color: var(--ink-muted); font-size: 13px; }
   `,
   template: `
@@ -58,7 +61,7 @@ const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszko
       <div class="row">
         <label class="r-input grow"><r-icon name="pin" [size]="20" /><span class="sr-only">Miejscowość</span><input placeholder="Miejscowość" autocomplete="off" [attr.list]="cityListId" [ngModel]="draft().city ?? ''" (ngModelChange)="patch({ city: $event || undefined }); cityQuery.next($event ?? '')" />
           <datalist [id]="cityListId">@for (l of cityHits(); track l.city) { <option [value]="l.city">{{ l.region }}</option> }</datalist></label>
-        <label class="r-input" style="width:120px"><span class="sr-only">Promień</span>
+        <label class="r-input" style="width:120px;flex:none"><span class="sr-only">Promień</span>
           <select [ngModel]="draft().radiusKm ?? ''" (ngModelChange)="patch({ radiusKm: num($event) })">
             <option value="">+0 km</option><option [ngValue]="10">+10 km</option><option [ngValue]="30">+30 km</option><option [ngValue]="50">+50 km</option><option [ngValue]="100">+100 km</option>
           </select>
