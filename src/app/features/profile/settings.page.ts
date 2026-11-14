@@ -5,7 +5,7 @@ import { Router } from '@angular/router';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import { SerialSaver } from '../../core/http/serial-saver';
-import type { NotificationSettings, Role } from '../../core/api/models';
+import type { NotificationSettings, Preferences, Role } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
 import { ThemeService } from '../../core/theme.service';
 import { ToastService } from '../../core/toast.service';
@@ -64,7 +64,7 @@ import { Sheet } from '../../ui/sheet';
       <section aria-labelledby="s-pref">
         <h2 id="s-pref" class="t-h3">Preferencje</h2>
         <label class="r-field" style="display:block;margin-top:8px"><span class="r-label">Lokalizacja</span><span class="r-input"><input name="loc" [(ngModel)]="location" autocomplete="address-level2" /></span></label>
-        <div class="sw-row"><span class="grow" id="sw-dark">Motyw ciemny</span><button type="button" class="r-sw" role="switch" aria-labelledby="sw-dark" [class.on]="theme.theme() === 'dark'" [attr.aria-checked]="theme.theme() === 'dark'" (click)="theme.toggle()"></button></div>
+        <div class="sw-row"><span class="grow" id="sw-dark">Motyw ciemny</span><button type="button" class="r-sw" role="switch" aria-labelledby="sw-dark" [class.on]="theme.theme() === 'dark'" [attr.aria-checked]="theme.theme() === 'dark'" (click)="toggleTheme()"></button></div>
         <button type="button" class="r-btn sm" (click)="savePrefs()">Zapisz preferencje</button>
       </section>
 
@@ -116,8 +116,14 @@ export class SettingsPage {
   protected phone = '';
   protected code = '';
   protected location = '';
+  /** Zainteresowania z onboardingu: zapis preferencji w ustawieniach nie może ich zerować. */
+  private interests: string[] = [];
+  /** Motyw zapisany na serwerze (może być „system”): zastępujemy go tylko, gdy użytkownik kliknie przełącznik. */
+  private serverTheme: Preferences['theme'] = 'system';
+  private themeChosen = false;
 
   private readonly settings = apiResource({ stream: () => this.api.notification.getSettings() });
+  private readonly prefs = apiResource({ params: () => this.auth.user()?.id ?? undefined, stream: () => this.api.identity.getPreferences() });
   /** Ostatni stan potwierdzony przez serwer: do niego wracamy, gdy zapis się nie uda. */
   private confirmed: NotificationSettings | null = null;
   /** PUT niesie komplet ustawień, więc zapisy idą po jednym: inaczej wygrywa żądanie, które dotrze ostatnie, a nie najnowsze. */
@@ -127,6 +133,13 @@ export class SettingsPage {
   );
 
   constructor() {
+    effect(() => {
+      const p = this.prefs.value();
+      if (!p) return;
+      this.location = p.location ?? '';
+      this.interests = p.interests;
+      this.serverTheme = p.theme;
+    });
     effect(() => {
       const u = this.auth.user();
       if (!u) return;
@@ -173,8 +186,13 @@ export class SettingsPage {
     this.api.identity.setRoles([...this.roles()]).subscribe({ next: (u) => (this.auth.setUser(u), this.toast.show('Role zapisane')), error: (e) => this.toast.error(e) });
   }
 
+  protected toggleTheme(): void {
+    this.themeChosen = true;
+    this.theme.toggle();
+  }
+
   protected savePrefs(): void {
-    this.api.identity.setPreferences({ interests: [], location: this.location || null, theme: this.theme.theme() }).subscribe({ next: () => this.toast.show('Preferencje zapisane'), error: (e) => this.toast.error(e) });
+    this.api.identity.setPreferences({ interests: this.interests, location: this.location || null, theme: this.themeChosen ? this.theme.theme() : this.serverTheme }).subscribe({ next: () => this.toast.show('Preferencje zapisane'), error: (e) => this.toast.error(e) });
   }
 
   /** Zmiana od razu w widoku (kolejne kliknięcia budują się na aktualnym stanie), zapis przez {@link SerialSaver}. */

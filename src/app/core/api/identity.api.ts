@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import type { Observable } from 'rxjs';
-import { ApiClient, enc } from './api-base';
+import { ApiClient, enc, query } from './api-base';
 import type {
   Address, AddressInput, AuthTokens, CursorPage, Id, LoginRequest, OfferCard, Preferences, RegisterRequest,
   Role, UpdateMeRequest, User,
@@ -61,6 +61,10 @@ export class IdentityApi extends ApiClient {
     return this.http.put<User>(this.url('/users/me/roles'), { roles });
   }
 
+  getPreferences(): Observable<Preferences> {
+    return this.http.get<Preferences>(this.url('/users/me/preferences'));
+  }
+
   setPreferences(body: Preferences): Observable<Preferences> {
     return this.http.put<Preferences>(this.url('/users/me/preferences'), body);
   }
@@ -81,8 +85,13 @@ export class IdentityApi extends ApiClient {
     return this.http.delete<void>(this.url(`/users/me/addresses/${enc(addressId)}`));
   }
 
-  listSavedOffers(): Observable<CursorPage<OfferCard>> {
-    return this.http.get<CursorPage<OfferCard>>(this.url('/users/me/saved'));
+  listSavedOffers(cursor?: string | null): Observable<CursorPage<OfferCard>> {
+    return this.http.get<CursorPage<OfferCard>>(this.url('/users/me/saved'), { params: query({ cursor }) });
+  }
+
+  /** 204, gdy oferta jest zapisana, 404, gdy nie (ikona zakładki na karcie oferty). */
+  isOfferSaved(offerId: Id): Observable<void> {
+    return this.http.get<void>(this.url(`/users/me/saved/${enc(offerId)}`));
   }
 
   saveOffer(offerId: Id): Observable<void> {

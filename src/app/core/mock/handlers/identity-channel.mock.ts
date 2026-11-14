@@ -44,6 +44,7 @@ export const IDENTITY_MOCKS = [
     db.user = { ...db.user, roles, onboarded: true, channelId: seller ? (db.user.channelId ?? 'ch-em') : db.user.channelId, channelHandle: seller ? (db.user.channelHandle ?? 'elektromarket') : db.user.channelHandle };
     return db.user;
   }),
+  route('identity', 'GET', '/api/v1/users/me/preferences', ({ db }) => db.preferences),
   route('identity', 'PUT', '/api/v1/users/me/preferences', ({ db, body }) => (db.preferences = { ...db.preferences, ...body })),
   route('identity', 'GET', '/api/v1/users/me/addresses', ({ db }) => db.addresses),
   route('identity', 'POST', '/api/v1/users/me/addresses', ({ db, body }) => {
@@ -63,6 +64,10 @@ export const IDENTITY_MOCKS = [
     return undefined;
   }),
   route('identity', 'GET', '/api/v1/users/me/saved', ({ db }): CursorPage<OfferCard> => page(db.cards((o) => db.saved.has(o.id)))),
+  route('identity', 'GET', '/api/v1/users/me/saved/{offerId}', ({ db, params }) => {
+    if (!db.saved.has(params['offerId'])) throw new MockHttpError(404, 'Oferta nie jest zapisana.');
+    return undefined;
+  }),
   route('identity', 'PUT', '/api/v1/users/me/saved/{offerId}', ({ db, params }) => void db.saved.add(params['offerId'])),
   route('identity', 'DELETE', '/api/v1/users/me/saved/{offerId}', ({ db, params }) => void db.saved.delete(params['offerId'])),
 ];

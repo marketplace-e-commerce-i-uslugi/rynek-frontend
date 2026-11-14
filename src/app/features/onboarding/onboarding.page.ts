@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { debounceTime, distinctUntilChanged, of, Subject, switchMap } from 'rxjs';
@@ -102,6 +102,20 @@ export class OnboardingPage {
   protected readonly showSugg = signal(true);
   protected readonly locQuery = new Subject<string>();
 
+  /** Zapisane preferencje: ponowne wejście w onboarding pokazuje wybór, a zapis nie zeruje lokalizacji ani motywu z ustawień. */
+  private readonly prefs = apiResource({ params: () => this.auth.user()?.id ?? undefined, stream: () => this.api.identity.getPreferences() });
+  private prefilled = false;
+
+  constructor() {
+    effect(() => {
+      const p = this.prefs.value();
+      if (!p || this.prefilled) return;
+      this.prefilled = true;
+      if (!this.interests().size) this.interests.set(new Set(p.interests));
+      if (!this.location()) this.location.set(p.location ?? '');
+    });
+  }
+
   private readonly categories = apiResource({ stream: () => this.api.catalog.listCategories() });
   protected readonly categoryNames = computed(() => (this.categories.value() ?? []).map((c) => c.name));
   protected readonly locations = toSignal(
@@ -144,7 +158,7 @@ export class OnboardingPage {
 
   protected finish(): void {
     this.busy.set(true);
-    this.api.identity.setPreferences({ interests: [...this.interests()], location: this.location() || null, theme: 'system' }).subscribe({
+    this.api.identity.setPreferences({ interests: [...this.interests()], location: this.location() || null, theme: this.prefs.value()?.theme ?? 'system' }).subscribe({
       next: () => this.done(),
       error: (e) => {
         this.busy.set(false);

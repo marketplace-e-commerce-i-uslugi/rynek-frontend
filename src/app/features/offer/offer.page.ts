@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { catchError, map, of, throwError } from 'rxjs';
 import { Router, RouterLink } from '@angular/router';
 import { apiResource } from '../../core/api/api-resource';
 import { EventTracker } from '../../core/analytics/event-tracker';
@@ -348,7 +349,11 @@ export class OfferPage {
       return this.api.booking.listFreeSlots(params.id, from.toISOString(), to.toISOString());
     },
   });
-  private readonly savedList = apiResource({ params: () => this.auth.isLoggedIn() || undefined, stream: () => this.api.identity.listSavedOffers() });
+  /** Czy oferta jest zapisana: 204 albo 404 (jedno zapytanie, a nie pierwsza strona listy zapisanych). */
+  private readonly savedCheck = apiResource({
+    params: () => (this.auth.isLoggedIn() ? this.id() : undefined),
+    stream: ({ params }) => this.api.identity.isOfferSaved(params).pipe(map(() => true), catchError((e) => (e?.status === 404 ? of(false) : throwError(() => e)))),
+  });
 
   protected readonly price = computed(() => (this.offer() ? offerPrice(this.offer()!) : ''));
   protected readonly isOwn = computed(() => !!this.offer() && this.offer()!.channel.id === this.auth.user()?.channelId);
@@ -366,8 +371,7 @@ export class OfferPage {
       if (liked != null) this.liked.set(liked);
     });
     effect(() => {
-      const ids = new Set((this.savedList.value()?.items ?? []).map((o) => o.id));
-      this.saved.set(ids.has(this.id()));
+      this.saved.set(this.savedCheck.value() ?? false);
     });
     effect(() => {
       const o = this.offer();
