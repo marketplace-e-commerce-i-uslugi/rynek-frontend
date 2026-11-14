@@ -38,7 +38,8 @@ export interface OfferFunnel {
 }
 
 export interface ClientEvent {
-  type: 'OFFER_VIEW' | 'VIDEO_PLAY' | 'BUY_NOW_CLICK';
+  /** OFFER_IMPRESSION: oferta pojawiła się na liście; OFFER_VIEW: otwarta karta; VIDEO_PLAY: film pokazany; ADD_TO_CART i BUY_NOW_CLICK: etapy zakupu. */
+  type: 'OFFER_IMPRESSION' | 'OFFER_VIEW' | 'VIDEO_PLAY' | 'ADD_TO_CART' | 'BUY_NOW_CLICK';
   offerId?: Id;
   at: string;
 }

@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import type { Observable } from 'rxjs';
+import { EMPTY, expand, reduce, type Observable } from 'rxjs';
 import { ApiClient, enc, query } from './api-base';
 import type {
   Category, CategoryAttribute, CursorPage, Id, MyOffer, Offer, OfferCard, OfferDraftRequest, OfferMediaRequest,
@@ -61,8 +61,16 @@ export class CatalogApi extends ApiClient {
     return this.http.delete<void>(this.url(`/offers/${enc(offerId)}`));
   }
 
-  listMyOffers(status?: OfferStatus): Observable<CursorPage<MyOffer>> {
-    return this.http.get<CursorPage<MyOffer>>(this.url('/offers/mine'), { params: query({ status }) });
+  listMyOffers(status?: OfferStatus, cursor?: string | null): Observable<CursorPage<MyOffer>> {
+    return this.http.get<CursorPage<MyOffer>>(this.url('/offers/mine'), { params: query({ status, cursor }) });
+  }
+
+  /** Wszystkie oferty sprzedawcy (strony pobierane po kolei) — do list wyboru, np. w statystykach i rezerwacjach. */
+  listAllMyOffers(status?: OfferStatus): Observable<MyOffer[]> {
+    return this.listMyOffers(status).pipe(
+      expand((page) => (page.nextCursor ? this.listMyOffers(status, page.nextCursor) : EMPTY)),
+      reduce((all, page) => all.concat(page.items), [] as MyOffer[]),
+    );
   }
 
   listOffers(channelId: Id, sort?: 'newest' | 'popular' | 'cheapest', cursor?: string | null): Observable<CursorPage<OfferCard>> {

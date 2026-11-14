@@ -1,6 +1,7 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
+import { EventTracker } from '../analytics/event-tracker';
 import { CartApi } from '../api/cart.api';
 import type { Cart, Id } from '../api/models';
 import { AuthStore } from '../auth/auth.store';
@@ -13,6 +14,7 @@ export class CartStore {
   private readonly auth = inject(AuthStore);
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
+  private readonly tracker = inject(EventTracker);
 
   readonly cart = signal<Cart | null>(null);
   readonly count = computed(() => this.cart()?.itemsCount ?? 0);
@@ -34,12 +36,20 @@ export class CartStore {
     this.addThen(offerId, quantity)?.subscribe({ next: () => this.toast.show('Dodano do koszyka'), error: (e) => this.toast.error(e) });
   }
 
-  /** Wariant do łańcuchów (np. „Kup teraz” → koszyk → zamówienie); null, gdy trzeba się zalogować. */
-  addThen(offerId: Id, quantity = 1): Observable<Cart> | null {
+  /**
+   * Wariant do łańcuchów (np. „Kup teraz” → koszyk → zamówienie); null, gdy trzeba się zalogować. {@code track = false}, gdy akcja ma
+   * już własne zdarzenie (BUY_NOW_CLICK), żeby lejek nie liczył jej dwa razy.
+   */
+  addThen(offerId: Id, quantity = 1, track = true): Observable<Cart> | null {
     if (!this.auth.isLoggedIn()) {
       void this.router.navigate(['/logowanie'], { queryParams: { next: this.router.url } });
       return null;
     }
-    return this.api.addItem(offerId, quantity).pipe(tap((cart) => this.cart.set(cart)));
+    return this.api.addItem(offerId, quantity).pipe(
+      tap((cart) => {
+        this.cart.set(cart);
+        if (track) this.tracker.track('ADD_TO_CART', offerId);
+      }),
+    );
   }
 }

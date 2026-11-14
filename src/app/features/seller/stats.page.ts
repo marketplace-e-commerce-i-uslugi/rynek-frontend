@@ -43,7 +43,7 @@ const METRICS = [
           <h2 class="t-h3 grow">Lejek oferty</h2>
           <label class="r-input" style="min-width:260px"><span class="sr-only">Oferta</span>
             <select [ngModel]="offerId()" (ngModelChange)="offerId.set($event)">
-              @for (o of offers.value()?.items ?? []; track o.id) { <option [value]="o.id">{{ o.title }}</option> }
+              @for (o of offers.value() ?? []; track o.id) { <option [value]="o.id">{{ o.title }}</option> }
             </select>
           </label>
         </div>
@@ -77,23 +77,25 @@ export class SellerStatsPage {
   protected readonly offerId = signal<string | null>(null);
 
   protected readonly series = apiResource({ params: () => ({ m: this.metric(), r: this.range() }), stream: ({ params }) => this.api.analytics.getTimeseries(params.m, params.r) });
-  protected readonly offers = apiResource({ stream: () => this.api.catalog.listMyOffers() });
+  protected readonly offers = apiResource({ stream: () => this.api.catalog.listAllMyOffers() });
   protected readonly funnel = apiResource({ params: () => this.offerId() ?? undefined, stream: ({ params }) => this.api.analytics.getOfferStats(params) });
   protected readonly quality = apiResource({ params: () => this.offerId() ?? undefined, stream: ({ params }) => this.api.catalog.getQualityScore(params) });
   protected readonly metricLabel = computed(() => METRICS.find((m) => m.id === this.metric())!.label);
   protected readonly steps = computed(() => {
     const f = this.funnel.value();
     if (!f) return [];
-    const max = Math.max(1, f.views);
-    return [
+    const rows = [
       { label: 'Wyświetlenia', n: f.views }, { label: 'Wejścia na kartę', n: f.detailViews }, { label: 'Dodania do koszyka', n: f.addedToCart }, { label: 'Zakupy', n: f.purchases },
-    ].map((s) => ({ label: s.label, value: formatNumber(s.n), pct: (s.n / max) * 100 }));
+    ];
+    // Skala to największy etap, bo etap późniejszy bywa większy od wcześniejszego (np. zakupy z zamówień sprzed zbierania zdarzeń).
+    const max = Math.max(1, ...rows.map((r) => r.n));
+    return rows.map((s) => ({ label: s.label, value: formatNumber(s.n), pct: Math.min(100, (s.n / max) * 100) }));
   });
 
   constructor() {
     effect(() => {
       const preset = this.oferta();
-      const first = this.offers.value()?.items[0]?.id;
+      const first = this.offers.value()?.[0]?.id;
       if (!this.offerId()) this.offerId.set(preset ?? first ?? null);
     });
   }

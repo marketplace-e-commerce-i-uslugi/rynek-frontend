@@ -112,8 +112,8 @@ export class SellerBookingsPage {
   protected readonly cls = statusClass;
 
   protected readonly bookings = apiResource({ params: () => ({ status: this.status() }), stream: ({ params }) => this.api.booking.listSellerBookings(params.status) });
-  private readonly myOffers = apiResource({ stream: () => this.api.catalog.listMyOffers() });
-  protected readonly services = computed(() => (this.myOffers.value()?.items ?? []).filter((o) => o.type === 'SERVICE'));
+  private readonly myOffers = apiResource({ stream: () => this.api.catalog.listAllMyOffers() });
+  protected readonly services = computed(() => (this.myOffers.value() ?? []).filter((o) => o.type === 'SERVICE'));
   protected readonly availability = apiResource({ params: () => (this.tab() === 'availability' ? this.serviceId() ?? undefined : undefined), stream: ({ params }) => this.api.booking.getAvailability(params) });
 
   constructor() {

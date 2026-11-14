@@ -70,6 +70,5 @@ export class HomePage {
 
   protected track(offer: OfferCard): void {
     this.api.feed.recordEvents([{ type: 'TAP', offerId: offer.id }]).subscribe({ error: () => undefined });
-    this.api.analytics.recordEvents([{ type: 'OFFER_VIEW', offerId: offer.id, at: new Date().toISOString() }]).subscribe({ error: () => undefined });
   }
 }

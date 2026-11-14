@@ -3,11 +3,13 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
+import { cursorPager } from '../../core/api/cursor-pager';
 import type { MyOffer, OfferStatus } from '../../core/api/models';
 import { CompactPipe, MoneyPipe, PriceFromPipe } from '../../core/format/format.pipes';
 import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../ui/icon';
+import { LoadMore } from '../../ui/load-more';
 import { Sheet } from '../../ui/sheet';
 import { StateView } from '../../ui/state-view';
 import { Thumb } from '../../ui/thumb';
@@ -17,7 +19,7 @@ const STATUS_LABEL: Record<OfferStatus, string> = { PUBLISHED: 'Aktywna', DRAFT:
 /** Moje oferty: catalog /offers/mine?status=, /publish, /unpublish, /duplicate, DELETE, PATCH /stock. */
 @Component({
   selector: 'r-seller-offers-page',
-  imports: [FormsModule, RouterLink, Icon, Thumb, Sheet, StateView, MoneyPipe, PriceFromPipe, CompactPipe],
+  imports: [FormsModule, RouterLink, Icon, LoadMore, Thumb, Sheet, StateView, MoneyPipe, PriceFromPipe, CompactPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .o { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -30,7 +32,7 @@ const STATUS_LABEL: Record<OfferStatus, string> = { PUBLISHED: 'Aktywna', DRAFT:
         @for (s of statuses; track s.label) { <button type="button" class="r-chip" role="radio" [class.on]="status() === s.value" [attr.aria-checked]="status() === s.value" (click)="status.set(s.value)">{{ s.label }}</button> }
       </div>
       <r-state [res]="offers" emptyTitle="Brak ofert w tym statusie" emptyIcon="box">
-        @for (o of offers.value()?.items ?? []; track o.id) {
+        @for (o of pager.items(); track o.id) {
           <article class="o">
             <r-thumb [tone]="o.tone" [placeholder]="o.title" [src]="o.thumbnailUrl ?? null" ratio="1" radius="var(--radius-md)" />
             <div>
@@ -48,6 +50,7 @@ const STATUS_LABEL: Record<OfferStatus, string> = { PUBLISHED: 'Aktywna', DRAFT:
             </div>
           </article>
         }
+        <r-load-more [visible]="pager.hasMore()" [loading]="pager.loading()" [failed]="pager.failed()" (more)="pager.loadMore()" />
       </r-state>
     </div>
     @if (stockFor(); as o) {
@@ -70,6 +73,7 @@ export class SellerOffersPage {
   protected readonly stockFor = signal<MyOffer | null>(null);
   protected stock = 0;
   protected readonly offers = apiResource({ params: () => ({ status: this.status() }), stream: ({ params }) => this.api.catalog.listMyOffers(params.status ?? undefined) });
+  protected readonly pager = cursorPager(() => this.offers.value(), (cursor) => this.api.catalog.listMyOffers(this.status() ?? undefined, cursor), (o) => o.id);
 
   protected label(s: OfferStatus): string {
     return STATUS_LABEL[s];

@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input, output, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, DestroyRef, ElementRef, inject, input, output, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { EventTracker } from '../core/analytics/event-tracker';
 import type { OfferCard } from '../core/api/models';
 import { formatMoney, formatPriceFrom } from '../core/format/format';
 import { ShortDatePipe, TimePipe } from '../core/format/format.pipes';
@@ -82,6 +83,24 @@ export class OfferTile {
   readonly variant = input<'feed' | 'compact' | 'row'>('feed');
   readonly opened = output<OfferCard>();
   protected readonly hover = signal(false);
+  private readonly tracker = inject(EventTracker);
+
+  constructor() {
+    // Wyświetlenie oferty na liście: kafel widoczny w co najmniej połowie (raz na sesję strony, statystyki sprzedawcy).
+    const host = inject<ElementRef<HTMLElement>>(ElementRef);
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => {
+      if (typeof IntersectionObserver === 'undefined') return;
+      const observer = new IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          this.tracker.track('OFFER_IMPRESSION', this.offer().id, { once: true });
+          observer.disconnect();
+        }
+      }, { threshold: 0.5 });
+      observer.observe(host.nativeElement);
+      destroyRef.onDestroy(() => observer.disconnect());
+    });
+  }
 
   protected readonly badge = computed(() => (this.offer().type === 'SERVICE' ? 'Usługa' : this.offer().condition ?? null));
   protected readonly price = computed(() => offerPrice(this.offer()));

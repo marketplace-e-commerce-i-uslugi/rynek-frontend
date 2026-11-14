@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, injec
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { apiResource } from '../../core/api/api-resource';
+import { EventTracker } from '../../core/analytics/event-tracker';
 import { Apis } from '../../core/api/apis';
 import { cursorPager } from '../../core/api/cursor-pager';
 import type { Question } from '../../core/api/models';
@@ -298,6 +299,7 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
 export class OfferPage {
   readonly id = input.required<string>();
   private readonly api = inject(Apis);
+  private readonly tracker = inject(EventTracker);
   private readonly auth = inject(AuthStore);
   private readonly cart = inject(CartStore);
   private readonly toast = inject(ToastService);
@@ -374,7 +376,12 @@ export class OfferPage {
       this.slide.set(0);
       untracked(() => this.slides()?.nativeElement.scrollTo({ left: 0 }));
       this.api.feed.recordEvents([{ type: 'VIEW', offerId: o.id }]).subscribe({ error: () => undefined });
-      this.api.analytics.recordEvents([{ type: 'OFFER_VIEW', offerId: o.id, at: new Date().toISOString() }]).subscribe({ error: () => undefined });
+      this.tracker.track('OFFER_VIEW', o.id);
+    });
+    effect(() => {
+      // Film pokazany w galerii oferty (odtwarzacz osadzony): raz na ofertę w sesji.
+      const o = this.offer();
+      if (o && this.video.value()?.embedUrl) this.tracker.track('VIDEO_PLAY', o.id, { once: true });
     });
   }
 

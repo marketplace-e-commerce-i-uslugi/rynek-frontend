@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, injec
 import { Router, RouterLink } from '@angular/router';
 import { map } from 'rxjs';
 import { apiResource } from '../../core/api/api-resource';
+import { EventTracker } from '../../core/analytics/event-tracker';
 import { Apis } from '../../core/api/apis';
 import type { ShortItem } from '../../core/api/models';
 import { AuthStore } from '../../core/auth/auth.store';
@@ -46,7 +47,7 @@ import { StateView } from '../../ui/state-view';
     <r-state [res]="shorts" emptyTitle="Brak filmów" emptyIcon="video">
       <div class="strip">
         @for (s of ordered(); track s.video.id) {
-          <section class="item" #item [attr.aria-label]="s.video.title" [attr.data-id]="s.video.id">
+          <section class="item" #item [attr.aria-label]="s.video.title" [attr.data-id]="s.video.id" [attr.data-offer]="s.offer?.id">
             <div [class]="'player m' + s.video.tone">
               @if (s.video.embedUrl | embedUrl; as safe) {
                 <iframe [src]="safe" [title]="s.video.title" allow="encrypted-media; picture-in-picture" loading="lazy"></iframe>
@@ -86,6 +87,7 @@ export class ShortsPage {
   /** ?v=<videoId> — od którego filmu zacząć (kafel z półki na Start). */
   readonly v = input<string | null>(null);
   private readonly api = inject(Apis);
+  private readonly tracker = inject(EventTracker);
   private readonly auth = inject(AuthStore);
   private readonly cart = inject(CartStore);
   private readonly toast = inject(ToastService);
@@ -107,6 +109,19 @@ export class ShortsPage {
   protected readonly ordered = computed(() => this.shorts.value()?.items ?? []);
 
   constructor() {
+    effect((onCleanup) => {
+      // Film pokazany w Shorts: sekcja widoczna w ok. 60% (raz na ofertę w sesji; film bez oferty nie ma czyich statystyk liczyć).
+      const els = this.items().map((e) => e.nativeElement);
+      if (typeof IntersectionObserver === 'undefined' || !els.length) return;
+      const observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          const offerId = (entry.target as HTMLElement).dataset['offer'];
+          if (entry.isIntersecting && offerId) this.tracker.track('VIDEO_PLAY', offerId, { once: true });
+        }
+      }, { threshold: 0.6 });
+      els.forEach((el) => observer.observe(el));
+      onCleanup(() => observer.disconnect());
+    });
     effect(() => {
       const id = this.v();
       const el = this.items().find((e) => e.nativeElement.dataset['id'] === id);
@@ -120,7 +135,7 @@ export class ShortsPage {
 
   protected buy(offerId: string): void {
     this.api.analytics.recordEvents([{ type: 'BUY_NOW_CLICK', offerId, at: new Date().toISOString() }]).subscribe({ error: () => undefined });
-    this.cart.addThen(offerId)?.subscribe({ next: () => void this.router.navigateByUrl('/koszyk'), error: (e) => this.toast.error(e) });
+    this.cart.addThen(offerId, 1, false)?.subscribe({ next: () => void this.router.navigateByUrl('/koszyk'), error: (e) => this.toast.error(e) });
   }
 
   protected like(offerId: string): void {
