@@ -135,6 +135,10 @@ export const ENDPOINTS: EndpointEntry[] = [
   { service: 'engagement', verb: 'POST', path: '/api/v1/orders/{orderId}/review', java: 'OrdersController.reviewOrder', call: (a) => a.engagement.reviewOrder(x, { rating: 5, text: x }) },
   { service: 'engagement', verb: 'POST', path: '/api/v1/bookings/{bookingId}/review', java: 'BookingsController.reviewBooking', call: (a) => a.engagement.reviewBooking(x, { rating: 5, text: x }) },
   { service: 'engagement', verb: 'POST', path: '/api/v1/reviews/{reviewId}/reply', java: 'ReviewsController.replyToReview', call: (a) => a.engagement.replyToReview(x, x) },
+  { service: 'engagement', verb: 'GET', path: '/api/v1/admin/reports', java: 'AdminReportsController.listReports', call: (a) => a.engagement.listAdminReports() },
+  { service: 'engagement', verb: 'POST', path: '/api/v1/admin/reports/{reportId}/reject', java: 'AdminReportsController.rejectReport', call: (a) => a.engagement.rejectReport(x) },
+  { service: 'engagement', verb: 'POST', path: '/api/v1/admin/reports/{reportId}/resolve', java: 'AdminReportsController.resolveReport', call: (a) => a.engagement.resolveReport(x, { removeContent: false }) },
+  { service: 'engagement', verb: 'POST', path: '/api/v1/admin/offers/{offerId}/unblock', java: 'AdminReportsController.unblockOffer', call: (a) => a.engagement.unblockOffer(x) },
   { service: 'engagement', verb: 'POST', path: '/api/v1/reports', java: 'ReportsController.createReport', call: (a) => a.engagement.createReport({ targetType: 'OFFER', targetId: x, reason: x }) },
 
   // chat-service

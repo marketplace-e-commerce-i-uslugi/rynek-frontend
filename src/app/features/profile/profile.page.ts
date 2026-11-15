@@ -32,6 +32,9 @@ interface Entry {
           </div>
         </div>
       }
+      @if (auth.isAdmin()) {
+        <a class="entry" routerLink="/admin/zgloszenia" style="margin-bottom:8px"><span class="ico"><r-icon name="flag" /></span><span class="grow"><b>Moderacja zgłoszeń</b><span class="t-cap" style="display:block">Oferty, pytania i opinie zgłoszone przez użytkowników</span></span><r-icon name="chevron" [size]="20" /></a>
+      }
       @if (auth.isSeller()) {
         <a class="r-btn accent block" routerLink="/sprzedawca/oferta/nowa"><r-icon name="plus" [size]="20" />Dodaj ofertę</a>
         <a class="entry" routerLink="/sprzedawca" style="margin-top:8px"><span class="ico"><r-icon name="chart" /></span><span class="grow"><b>Panel sprzedawcy</b><span class="t-cap" style="display:block">Oferty, zamówienia, rezerwacje, statystyki</span></span><r-icon name="chevron" [size]="20" /></a>

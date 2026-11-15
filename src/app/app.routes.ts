@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, sellerGuard } from './core/auth/guards';
+import { adminGuard, authGuard, sellerGuard } from './core/auth/guards';
 import { unsavedChangesGuard } from './core/unsaved-changes.guard';
 import { FocusLayout } from './layout/focus-layout';
 import { Shell } from './layout/shell';
@@ -22,6 +22,7 @@ export const routes: Routes = [
       { path: 'kanal/:handle', title: 'Kanał — Rynek', loadComponent: () => import('./features/channel/channel.page').then((m) => m.ChannelPage) },
       { path: 'wiadomosci', title: 'Wiadomości — Rynek', canActivate: [authGuard], loadComponent: () => import('./features/messages/messages.page').then((m) => m.MessagesPage) },
       { path: 'wiadomosci/:id', title: 'Wiadomości — Rynek', canActivate: [authGuard], loadComponent: () => import('./features/messages/messages.page').then((m) => m.MessagesPage) },
+      { path: 'admin/zgloszenia', title: 'Zgłoszenia — Moderacja — Rynek', canActivate: [adminGuard], loadComponent: () => import('./features/admin/admin-reports.page').then((m) => m.AdminReportsPage) },
       { path: 'powiadomienia', title: 'Powiadomienia — Rynek', canActivate: [authGuard], loadComponent: () => import('./features/notifications/notifications.page').then((m) => m.NotificationsPage) },
       {
         path: 'profil',

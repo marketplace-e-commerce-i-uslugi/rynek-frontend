@@ -36,11 +36,11 @@ const STATUS_LABEL: Record<OfferStatus, string> = { PUBLISHED: 'Aktywna', DRAFT:
           <article class="o">
             <r-thumb [tone]="o.tone" [placeholder]="o.title" [src]="o.thumbnailUrl ?? null" ratio="1" radius="var(--radius-md)" />
             <div>
-              <div class="row"><a class="r-title grow" [routerLink]="['/oferta', o.id]">{{ o.title }}</a><span class="r-status" [class.ok]="o.status === 'PUBLISHED'" [class.warn]="o.status !== 'PUBLISHED'">{{ label(o.status) }}</span></div>
+              <div class="row"><a class="r-title grow" [routerLink]="['/oferta', o.id]">{{ o.title }}</a><span class="r-status" [class.ok]="o.status === 'PUBLISHED'" [class.warn]="o.status !== 'PUBLISHED'">{{ label(o.status) }}</span>@if (o.blocked) { <span class="r-status warn">Zablokowana przez moderatora</span> }</div>
               <div class="r-meta">{{ o.type === 'SERVICE' ? (o.price | priceFrom: o.priceUnit) : (o.price | money) }} · {{ o.views | compact }} wyświetleń @if (o.type === 'PRODUCT') { · stan: {{ o.stock ?? 0 }} szt. }</div>
               <div class="acts">
                 <a class="r-btn sm ghost" [routerLink]="['/sprzedawca/oferta', o.id, 'edycja']"><r-icon name="edit" [size]="16" />Edytuj</a>
-                @if (o.status === 'PUBLISHED') { <button type="button" class="r-btn sm ghost" (click)="unpublish(o)">Wstrzymaj</button> } @else { <button type="button" class="r-btn sm" (click)="publish(o)">Opublikuj</button> }
+                @if (o.status === 'PUBLISHED') { <button type="button" class="r-btn sm ghost" (click)="unpublish(o)">Wstrzymaj</button> } @else { <button type="button" class="r-btn sm" [disabled]="o.blocked" [attr.title]="o.blocked ? 'Ofertę zablokował moderator, więc nie można jej opublikować.' : null" (click)="publish(o)">Opublikuj</button> }
                 @if (o.type === 'PRODUCT') { <button type="button" class="r-btn sm ghost" (click)="stockFor.set(o); stock = o.stock ?? 0">Stan magazynu</button> }
                 @if (o.type === 'SERVICE') { <a class="r-btn sm ghost" routerLink="/sprzedawca/rezerwacje" [queryParams]="{ usluga: o.id }">Dostępność</a> }
                 <a class="r-btn sm ghost" routerLink="/sprzedawca/statystyki" [queryParams]="{ oferta: o.id }"><r-icon name="chart" [size]="16" />Statystyki</a>

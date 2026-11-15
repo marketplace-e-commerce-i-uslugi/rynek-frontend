@@ -12,6 +12,7 @@ import { EmbedUrlPipe } from '../../core/format/embed-url.pipe';
 import { formatMoney } from '../../core/format/format';
 import { CompactPipe, PluralPipe, ShortDatePipe } from '../../core/format/format.pipes';
 import { CartStore } from '../../core/stores/cart.store';
+import { describeError } from '../../core/http/api-error';
 import { ToastService } from '../../core/toast.service';
 import { Avatar } from '../../ui/avatar';
 import { BookingCalendar } from '../../ui/booking-calendar';
@@ -111,7 +112,7 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
                       <button type="button" role="menuitem" (click)="like()"><r-icon name="like" [size]="20" />{{ liked() ? 'Cofnij polubienie' : 'Polub' }}</button>
                       <button type="button" role="menuitem" (click)="share()"><r-icon name="share" [size]="20" />Udostępnij</button>
                       @if (!isOwn()) { <button type="button" role="menuitem" (click)="notInterested()"><r-icon name="close" [size]="20" />Nie interesuje mnie</button> }
-                      @if (!isOwn()) { <button type="button" role="menuitem" (click)="reportOpen.set(true); menuOpen.set(false)"><r-icon name="flag" [size]="20" />Zgłoś ofertę</button> }
+                      @if (!isOwn()) { <button type="button" role="menuitem" (click)="openReport('OFFER', id()); menuOpen.set(false)"><r-icon name="flag" [size]="20" />Zgłoś ofertę</button> }
                     </div>
                   }
                 </div>
@@ -196,6 +197,7 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
                                 @if (!q.answer) { <button type="button" (click)="editing.set(q.id); editText = q.text">Edytuj</button> }
                                 <button type="button" (click)="deleteQuestion(q)">Usuń</button>
                               }
+                              @if (!q.mine) { <button type="button" (click)="openReport('QUESTION', q.id)">Zgłoś</button> }
                               @if (isOwn() && !q.answer) { <button type="button" (click)="answering.set(q.id)">Odpowiedz</button> }
                             </div>
                             @if (answering() === q.id) {
@@ -228,6 +230,7 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
                         <div class="list-row" style="align-items:flex-start;flex-direction:column;gap:4px">
                           <div class="row"><r-avatar [name]="r.author.name" size="sm" /><b>{{ r.author.name }}</b><span class="r-meta">· {{ r.rating }}/5 · {{ r.createdAt | shortDate }}</span>@if (r.verifiedPurchase) { <span class="r-status ok">Zweryfikowany zakup</span> }</div>
                           <p>{{ r.text }}</p>
+                          <div class="q-actions"><button type="button" (click)="openReport('REVIEW', r.id)">Zgłoś</button></div>
                           @if (r.reply) { <p class="r-meta" style="margin-left:40px"><b style="color:var(--ink)">Odpowiedź sprzedawcy:</b> {{ r.reply.text }}</p> }
                         </div>
                       }
@@ -287,9 +290,9 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
     </div>
 
     @if (reportOpen()) {
-      <r-sheet title="Zgłoś ofertę" (closed)="reportOpen.set(false)">
-        <p class="t-cap" style="margin-bottom:12px">Zgłoszenie trafi do moderacji. Sprzedawca nie zobaczy, kto zgłosił.</p>
-        @for (r of reportReasons; track r) {
+      <r-sheet [title]="reportTitle()" (closed)="reportOpen.set(false)">
+        <p class="t-cap" style="margin-bottom:12px">Zgłoszenie trafi do moderacji. Autor nie zobaczy, kto zgłosił.</p>
+        @for (r of reportReasons(); track r) {
           <label class="r-check-row"><input type="radio" class="sr-only" name="reason" [checked]="reportReason() === r" (change)="reportReason.set(r)" /><span class="r-rd" [class.on]="reportReason() === r" aria-hidden="true"></span>{{ r }}</label>
         }
         <button type="button" class="r-btn block" style="margin-top:12px" [disabled]="!reportReason()" (click)="report()">Wyślij zgłoszenie</button>
@@ -312,7 +315,11 @@ export class OfferPage {
   protected readonly menuOpen = signal(false);
   protected readonly reportOpen = signal(false);
   protected readonly reportReason = signal<string | null>(null);
-  protected readonly reportReasons = ['Oszustwo lub podróbka', 'Zabroniony produkt lub usługa', 'Niezgodny opis lub zdjęcia', 'Spam', 'Inny powód'];
+  private readonly reportTarget = signal<{ type: 'OFFER' | 'QUESTION' | 'REVIEW'; id: string }>({ type: 'OFFER', id: '' });
+  protected readonly reportTitle = computed(() => ({ OFFER: 'Zgłoś ofertę', QUESTION: 'Zgłoś pytanie', REVIEW: 'Zgłoś opinię' })[this.reportTarget().type]);
+  protected readonly reportReasons = computed(() => this.reportTarget().type === 'OFFER'
+    ? ['Oszustwo lub podróbka', 'Zabroniony produkt lub usługa', 'Niezgodny opis lub zdjęcia', 'Spam', 'Inny powód']
+    : ['Wulgarne lub obraźliwe treści', 'Spam lub reklama', 'Nieprawdziwe informacje', 'Inny powód']);
   protected readonly saved = signal(false);
   protected readonly liked = signal(false);
   /** Bieżący slajd galerii (film i zdjęcia); liczony z przewinięcia, więc działa też przy przesuwaniu palcem. */
@@ -468,13 +475,26 @@ export class OfferPage {
     });
   }
 
+  protected openReport(type: 'OFFER' | 'QUESTION' | 'REVIEW', id: string): void {
+    if (!this.requireLogin()) return;
+    this.reportTarget.set({ type, id });
+    this.reportReason.set(null);
+    this.reportOpen.set(true);
+  }
+
   protected report(): void {
-    this.api.engagement.createReport({ targetType: 'OFFER', targetId: this.id(), reason: this.reportReason()! }).subscribe({
+    const t = this.reportTarget();
+    this.api.engagement.createReport({ targetType: t.type, targetId: t.id, reason: this.reportReason()! }).subscribe({
       next: () => {
         this.reportOpen.set(false);
         this.toast.show('Dziękujemy, zgłoszenie trafiło do moderacji');
       },
-      error: (e) => this.toast.error(e),
+      error: (e) => {
+        const view = describeError(e);
+        // 409 to „już zgłoszone” albo „własna treść”: sam powód, bez przedrostka o błędzie zapisu.
+        if (view.status === 409) this.toast.show(view.detail, 'error');
+        else this.toast.error(e);
+      },
     });
   }
 

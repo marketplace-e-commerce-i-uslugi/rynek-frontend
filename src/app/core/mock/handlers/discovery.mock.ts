@@ -1,8 +1,24 @@
-import type { CursorPage, FeedChip, FeedItem, OfferCard, Question, RatingSummary, SearchResult, ShortItem } from '../../api/models';
+import type { AdminReport, CursorPage, FeedChip, FeedItem, OfferCard, Question, RatingSummary, SearchResult, ShortItem } from '../../api/models';
 import { toCard } from '../mock-db';
 import { MockHttpError, route } from '../mock-registry';
 
 const page = <T>(items: T[]): CursorPage<T> => ({ items, nextCursor: null });
+
+/** Zgłoszenia w panelu moderacji (mock): stan trzymamy w `db`, żeby rozpatrzone zniknęły z kolejki otwartych. */
+function adminReports(db: any): AdminReport[] {
+  db.adminReports ??= [
+    { id: 'rp-1', targetType: 'OFFER', targetId: 'o-1', reason: 'Wygląda na podróbkę.', status: 'OPEN', createdAt: '2026-11-10T09:00:00Z', reportsCount: 2, preview: { title: 'Zegarek luksusowy 90% taniej', available: true, link: '/oferta/o-1' }, contentRemoved: false },
+    { id: 'rp-2', targetType: 'QUESTION', targetId: 'q-1', reason: 'Wulgarne słowa.', status: 'OPEN', createdAt: '2026-11-11T10:30:00Z', reportsCount: 1, preview: { title: 'Pytanie', text: 'Czy to nie jest kradzione?', author: 'Jan K.', link: '/oferta/o-1', available: true }, contentRemoved: false },
+  ] satisfies AdminReport[];
+  return db.adminReports;
+}
+
+function decide(db: any, id: string, status: 'RESOLVED' | 'REJECTED', removed: boolean, note?: string): AdminReport {
+  const report = adminReports(db).find((r) => r.id === id);
+  if (!report) throw new MockHttpError(404, 'Nie znaleziono zgłoszenia.');
+  Object.assign(report, { status, contentRemoved: removed, note: note ?? null, resolvedAt: new Date().toISOString() });
+  return report;
+}
 
 const CHIPS: FeedChip[] = [
   { id: 'all', label: 'Wszystko' }, { id: 'for-you', label: 'Dla Ciebie' }, { id: 'cat-el', label: 'Elektronika' },
@@ -170,4 +186,12 @@ export const ENGAGEMENT_MOCKS = [
     return review;
   }),
   route('engagement', 'POST', '/api/v1/reports', () => undefined),
+  route('engagement', 'GET', '/api/v1/admin/reports', ({ db, query }): CursorPage<AdminReport> => {
+    const status = query.get('status') ?? 'OPEN';
+    const type = query.get('type');
+    return page(adminReports(db).filter((r) => r.status === status && (!type || r.targetType === type)));
+  }),
+  route('engagement', 'POST', '/api/v1/admin/reports/{reportId}/reject', ({ db, params, body }) => decide(db, params['reportId'], 'REJECTED', false, body?.note)),
+  route('engagement', 'POST', '/api/v1/admin/reports/{reportId}/resolve', ({ db, params, body }) => decide(db, params['reportId'], 'RESOLVED', !!body?.removeContent, body?.note)),
+  route('engagement', 'POST', '/api/v1/admin/offers/{offerId}/unblock', () => undefined),
 ];

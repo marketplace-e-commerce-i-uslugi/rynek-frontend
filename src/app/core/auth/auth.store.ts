@@ -36,6 +36,7 @@ export class AuthStore {
   readonly refreshTokenValue = computed(() => this._tokens()?.refreshToken ?? null);
   readonly isLoggedIn = computed(() => this._tokens() !== null);
   readonly roles = computed<Role[]>(() => this._user()?.roles ?? []);
+  readonly isAdmin = computed(() => this.roles().includes('ADMIN'));
   readonly isSeller = computed(() => this.roles().some((r) => r === 'MERCHANT' || r === 'SERVICE_PROVIDER'));
 
   /** Wołane przy starcie aplikacji: dociąga profil, jeśli są zapisane tokeny. */

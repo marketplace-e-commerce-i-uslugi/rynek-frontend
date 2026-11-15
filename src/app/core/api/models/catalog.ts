@@ -113,4 +113,6 @@ export interface MyOffer {
   /** Pierwsze zdjęcie oferty. */
   thumbnailUrl?: string | null;
   tone: 1 | 2 | 3 | 4;
+  /** Zablokowana przez moderatora: wstrzymana i bez możliwości ponownej publikacji. */
+  blocked?: boolean;
 }
