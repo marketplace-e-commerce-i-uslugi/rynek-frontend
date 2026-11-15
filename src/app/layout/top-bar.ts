@@ -63,7 +63,7 @@ import { SampleDataBadge } from '../ui/sample-data-badge';
         @if (auth.user(); as user) {
           <a class="ib only-web" routerLink="/profil" [attr.aria-label]="'Profil: ' + user.displayName"><r-avatar [name]="user.displayName" [src]="user.avatarUrl" size="sm" /></a>
         } @else if (!auth.isLoggedIn()) {
-          <a class="r-btn sm ghost" routerLink="/logowanie" [queryParams]="{ next: router.url.startsWith('/logowanie') ? null : router.url }">Zaloguj się</a>
+          <a class="r-btn sm ghost" routerLink="/logowanie" [queryParams]="{ next: returnTo() }">Zaloguj się</a>
         }
       </div>
     </header>
@@ -79,6 +79,11 @@ export class TopBar {
   protected readonly counts = inject(SessionCounts);
   protected readonly theme = inject(ThemeService);
   protected readonly router = inject(Router);
+
+  /** Adresy ekranów logowania i odzyskiwania konta nie wracają jako next: /haslo?token=… zdradzałby token w adresie logowania. */
+  protected returnTo(): string | null {
+    return ['/logowanie', '/rejestracja', '/haslo'].some((p) => this.router.url.startsWith(p)) ? null : this.router.url;
+  }
   protected readonly q = signal('');
 
   constructor() {

@@ -42,7 +42,7 @@ import { Sheet } from '../../ui/sheet';
         <h2 id="s-phone" class="t-h3">Telefon @if (auth.user()?.phoneVerified) { <span class="r-status ok">Zweryfikowany</span> } @else { <span class="r-status warn">Niezweryfikowany</span> }</h2>
         <div class="row" style="margin-top:8px">
           <label class="r-input grow"><span class="sr-only">Numer telefonu</span><input name="ph" [(ngModel)]="phone" autocomplete="tel" placeholder="+48 600 000 000" /></label>
-          <button type="button" class="r-btn sm secondary" (click)="sendCode()">Wyślij kod SMS</button>
+          <button type="button" class="r-btn sm secondary" [disabled]="auth.user()?.phoneVerified && phone === auth.user()?.phone" (click)="sendCode()">Wyślij kod SMS</button>
         </div>
         @if (codeSent()) {
           <div class="row" style="margin-top:8px">

@@ -33,7 +33,7 @@ import { describeError } from '../../core/http/api-error';
           <a routerLink="/logowanie" class="r-btn block" style="margin-top:12px">Zaloguj się</a>
         } @else {
           <form (ngSubmit)="reset()" style="margin-top:16px">
-            <div class="r-field"><label class="r-label" for="pw">Nowe hasło</label><div class="r-input"><input id="pw" name="pw" type="password" autocomplete="new-password" minlength="8" required [(ngModel)]="password" /></div></div>
+            <div class="r-field"><label class="r-label" for="pw">Nowe hasło</label><div class="r-input"><input id="pw" name="pw" type="password" autocomplete="new-password" minlength="8" maxlength="72" required [(ngModel)]="password" /></div></div>
             @if (error()) { <p class="r-error" role="alert">{{ error() }}</p> }
             <button type="submit" class="r-btn block" [disabled]="busy()">Zapisz hasło</button>
           </form>
@@ -58,7 +58,7 @@ export class PasswordPage {
   }
 
   protected reset(): void {
-    if (this.password.length < 8) return this.error.set('Hasło musi mieć co najmniej 8 znaków.');
+    if (this.password.length < 8 || this.password.length > 72) return this.error.set('Hasło musi mieć od 8 do 72 znaków.');
     this.call(this.identity.resetPassword(this.token() ?? '', this.password));
   }
 

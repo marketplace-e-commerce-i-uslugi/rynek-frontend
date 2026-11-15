@@ -7,7 +7,7 @@ const page = <T>(items: T[]): CursorPage<T> => ({ items, nextCursor: null });
 
 export const IDENTITY_MOCKS = [
   route('identity', 'POST', '/api/v1/auth/register', ({ db, body }) => {
-    if (!body?.password || String(body.password).length < 8) throw new MockHttpError(422, 'Hasło musi mieć co najmniej 8 znaków.');
+    if (!body?.password || String(body.password).length < 8 || String(body.password).length > 72) throw new MockHttpError(422, 'Hasło musi mieć od 8 do 72 znaków.');
     db.user = { ...db.user, displayName: body.displayName || db.user.displayName, initials: initials(body.displayName), email: body.email ?? db.user.email, roles: ['BUYER'], onboarded: false, channelId: null, channelHandle: null };
     return tokens();
   }),
