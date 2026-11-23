@@ -9,7 +9,7 @@ Aplikacja webowa platformy **Rynek**: Angular 22 (standalone, Signals, zoneless)
 ```bash
 npm install
 npm start            # http://localhost:4200, /api i /ws przez proxy do api-gateway :8080
-npm test             # Vitest: formatowanie, interceptor mocków, pokrycie 174 endpointów
+npm test             # Vitest: formatowanie, interceptor mocków, pokrycie 180 endpointów
 npm run build        # build produkcyjny (tryb API: live)
 ```
 
@@ -66,7 +66,7 @@ Nazwy metod klientów odpowiadają metodom kontrolerów Javy, np. `CatalogApi.ge
 | `/sprzedawca/…` | Panel: przegląd, oferty, zamówienia, rezerwacje i dostępność, filmy i TikTok, statystyki, opinie, wypłaty, kanał | analytics, catalog, order, shipping, payment, booking, tiktok-integration, engagement, channel, media |
 | `/sprzedawca/oferta/nowa` | Kreator oferty (3 kroki, autozapis szkicu) | catalog, media, tiktok-integration |
 
-**Pokrycie:** 174 publicznych endpointów (165 z dokumentu architektury plus odrzucenie zwrotu w order-service, przyjęcie proponowanego terminu w booking-service, odczyt rachunku do wypłat w payment-service oraz w identity odczyt preferencji i sprawdzenie, czy oferta jest zapisana, a w engagement cztery endpointy moderacji zgłoszeń dla roli ADMIN). Poza frontendem zostają `/internal/**`, webhooki dostawców i `GET /tiktok/callback`, czyli redirect OAuth obsługiwany przez backend. Test `endpoint-manifest.spec.ts` sprawdza dwie rzeczy:
+**Pokrycie:** 180 publicznych endpointów (165 z dokumentu architektury plus lista sesji i wylogowanie z pozostałych urządzeń w identity, lista przychodów z prowizją w payment oraz odrzucenie zwrotu w order-service, przyjęcie proponowanego terminu w booking-service, odczyt rachunku do wypłat w payment-service oraz w identity odczyt preferencji i sprawdzenie, czy oferta jest zapisana, a w engagement cztery endpointy moderacji zgłoszeń dla roli ADMIN). Poza frontendem zostają `/internal/**`, webhooki dostawców i `GET /tiktok/callback`, czyli redirect OAuth obsługiwany przez backend. Test `endpoint-manifest.spec.ts` sprawdza dwie rzeczy:
 - każda pozycja manifestu wysyła dokładnie swoją metodę i ścieżkę;
 - każda ma handler mocka.
 

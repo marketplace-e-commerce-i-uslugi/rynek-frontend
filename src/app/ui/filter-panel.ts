@@ -58,8 +58,8 @@ const CONDITIONS: OfferCondition[] = ['Nowy', 'Używany', 'Poleasingowy', 'Uszko
 
     <fieldset>
       <legend class="t-over">Lokalizacja</legend>
-      <div class="row">
-        <label class="r-input grow"><r-icon name="pin" [size]="20" /><span class="sr-only">Miejscowość</span><input placeholder="Miejscowość" autocomplete="off" [attr.list]="cityListId" [ngModel]="draft().city ?? ''" (ngModelChange)="patch({ city: $event || undefined }); cityQuery.next($event ?? '')" />
+      <div class="row" style="flex-wrap:wrap">
+        <label class="r-input grow" style="flex:1 1 160px;min-width:160px"><r-icon name="pin" [size]="20" /><span class="sr-only">Miejscowość</span><input placeholder="Miejscowość" autocomplete="off" [attr.list]="cityListId" [ngModel]="draft().city ?? ''" (ngModelChange)="patch({ city: $event || undefined }); cityQuery.next($event ?? '')" />
           <datalist [id]="cityListId">@for (l of cityHits(); track l.city) { <option [value]="l.city">{{ l.region }}</option> }</datalist></label>
         <label class="r-input" style="width:120px;flex:none"><span class="sr-only">Promień</span>
           <select [ngModel]="draft().radiusKm ?? ''" (ngModelChange)="patch({ radiusKm: num($event) })">

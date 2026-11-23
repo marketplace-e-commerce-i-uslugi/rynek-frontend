@@ -50,16 +50,16 @@ import { statusClass } from './status';
               @if (o.status === 'Oczekuje na płatność' || o.status === 'Do wysłania') { <button type="button" class="r-btn sm danger" (click)="cancel(o)">Anuluj</button> }
               @if (o.status === 'Zrealizowane') {
                 @if (!o.returnRequest) { <button type="button" class="r-btn sm ghost" (click)="returnFor.set(o)">Zgłoś zwrot</button> }
-                @if (!o.reviewed) { <button type="button" class="r-btn sm" (click)="reviewFor.set(o); rating.set(5)">Wystaw opinię</button> }
+                @if (!o.reviewed) { <button type="button" class="r-btn sm" (click)="reviewFor.set(o); rating.set(0)">Wystaw opinię</button> }
               }
             </div>
             @if (o.returnRequest; as r) {
               <div class="ret" role="status">
-                <div class="row"><b class="grow">Zwrot: {{ r.status }}</b><span class="t-cap">{{ r.requestedAt | shortDate }}</span></div>
-                <div class="t-cap">Twój powód: {{ r.reason }}</div>
+                <div class="row"><b class="grow">Zwrot: {{ r.status }}</b><span class="t-cap">{{ (r.requestedAt ?? r.decidedAt) | shortDate }}</span></div>
+                @if (r.reason) { <div class="t-cap">Twój powód: {{ r.reason }}</div> }
                 @if (r.status === 'Zgłoszony') { <div class="t-cap">Sprzedawca odpowie na zgłoszenie. Odeślij produkt dopiero po jego decyzji.</div> }
                 @if (r.status === 'Odrzucony') { <div class="t-cap">Sprzedawca: {{ r.decision }}</div> }
-                @if (r.status === 'Pieniądze zwrócone') { <div class="t-cap">Sprzedawca przyjął zwrot i oddał pieniądze.</div> }
+                @if (r.status === 'Pieniądze zwrócone') { <div class="t-cap">{{ !r.reason ? 'Sprzedawca zwrócił Ci pieniądze za to zamówienie.' : r.decision ? 'Sprzedawca najpierw odrzucił zgłoszenie, ale potem oddał pieniądze.' : 'Sprzedawca przyjął zwrot i oddał pieniądze.' }}</div> }
               </div>
             }
             @if (open() === o.id) {
@@ -126,7 +126,7 @@ export class OrdersPage {
   protected readonly open = signal<string | null>(null);
   protected readonly reviewFor = signal<Order | null>(null);
   protected readonly returnFor = signal<Order | null>(null);
-  protected readonly rating = signal(5);
+  protected readonly rating = signal(0);
   protected reviewText = '';
   protected returnReason = '';
   protected readonly cls = statusClass;
@@ -150,6 +150,10 @@ export class OrdersPage {
   }
 
   protected review(o: Order): void {
+    if (this.rating() < 1) {
+      this.toast.show('Wybierz ocenę od 1 do 5 gwiazdek.', 'error');
+      return;
+    }
     this.api.engagement.reviewOrder(o.id, { rating: this.rating(), text: this.reviewText }).subscribe({
       next: () => {
         this.reviewFor.set(null);

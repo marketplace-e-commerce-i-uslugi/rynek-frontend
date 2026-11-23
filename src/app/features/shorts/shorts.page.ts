@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, signal, viewChildren } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { map } from 'rxjs';
+import { catchError, forkJoin, map, of } from 'rxjs';
 import { apiResource } from '../../core/api/api-resource';
 import { EventTracker } from '../../core/analytics/event-tracker';
 import { Apis } from '../../core/api/apis';
@@ -109,6 +109,20 @@ export class ShortsPage {
   protected readonly ordered = computed(() => this.shorts.value()?.items ?? []);
 
   constructor() {
+    // Polubienia: feed niesie same karty ofert, a `liked` jest w szczegółach oferty, więc po wczytaniu filmów dopytujemy o nie raz.
+    effect(() => {
+      if (!this.auth.isLoggedIn()) return;
+      const ids = [...new Set(this.ordered().map((s) => s.offer?.id).filter((id): id is string => !!id))];
+      if (!ids.length) return;
+      forkJoin(ids.map((id) => this.api.catalog.getOffer(id).pipe(map((o) => (o.liked ? id : null)), catchError(() => of(null))))).subscribe((likedIds) => {
+        const found = likedIds.filter((id): id is string => !!id);
+        if (found.length) this.liked.update((s) => new Set([...s, ...found]));
+      });
+    });
+    // Kanały, które już obserwujesz: przycisk od początku pokazuje „Obserwujesz”.
+    if (this.auth.isLoggedIn()) {
+      this.api.channel.listFollowedChannels().subscribe({ next: (list) => this.followed.set(new Set(list.map((c) => c.id))), error: () => undefined });
+    }
     effect((onCleanup) => {
       // Film pokazany w Shorts: sekcja widoczna w ok. 60% (raz na ofertę w sesji; film bez oferty nie ma czyich statystyk liczyć).
       const els = this.items().map((e) => e.nativeElement);

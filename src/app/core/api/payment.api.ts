@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import type { Observable } from 'rxjs';
 import { ApiClient, enc } from './api-base';
-import type { Balance, CreatePaymentRequest, CursorPage, Id, Money, Payment, PaymentMethod, Payout, PayoutAccount } from './models';
+import type { Balance, CreatePaymentRequest, Earning, CursorPage, Id, Money, Payment, PaymentMethod, Payout, PayoutAccount } from './models';
 
 /** payment-service (:8092) — płatności (BLIK, karta, przelew) i wypłaty sprzedawcy. Webhooki dostawcy są poza frontendem. */
 @Injectable({ providedIn: 'root' })
@@ -34,6 +34,11 @@ export class PaymentApi extends ApiClient {
 
   listPayouts(): Observable<CursorPage<Payout>> {
     return this.http.get<CursorPage<Payout>>(this.url('/seller/payouts'));
+  }
+
+  /** Przychody z podziałem na kwotę od kupującego, prowizję i kwotę netto. */
+  listEarnings(): Observable<CursorPage<Earning>> {
+    return this.http.get<CursorPage<Earning>>(this.url('/seller/earnings'));
   }
 
   getBalance(): Observable<Balance> {

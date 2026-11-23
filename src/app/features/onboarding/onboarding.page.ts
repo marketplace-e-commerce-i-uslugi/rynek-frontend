@@ -91,7 +91,7 @@ export class OnboardingPage {
   protected readonly options: RoleOption[] = [
     { role: 'BUYER', label: 'Kupujący', hint: 'Szukam produktów i usług', icon: 'cart' },
     { role: 'SERVICE_PROVIDER', label: 'Usługodawca', hint: 'Fachowiec lub freelancer — oferuję swoje usługi', icon: 'tool' },
-    { role: 'MERCHANT', label: 'Merchant', hint: 'Sklep lub firma — sprzedaję produkty', icon: 'store' },
+    { role: 'MERCHANT', label: 'Sklep', hint: 'Sklep lub firma — sprzedaję produkty', icon: 'store' },
   ];
 
   protected readonly step = signal<1 | 2>(1);

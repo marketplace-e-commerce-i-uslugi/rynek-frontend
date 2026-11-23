@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { adminGuard, authGuard, sellerGuard } from './core/auth/guards';
+import { adminGuard, authGuard, channelGuard, guestGuard, sellerGuard } from './core/auth/guards';
 import { unsavedChangesGuard } from './core/unsaved-changes.guard';
 import { FocusLayout } from './layout/focus-layout';
 import { Shell } from './layout/shell';
@@ -23,6 +23,7 @@ export const routes: Routes = [
       { path: 'wiadomosci', title: 'Wiadomości — Rynek', canActivate: [authGuard], loadComponent: () => import('./features/messages/messages.page').then((m) => m.MessagesPage) },
       { path: 'wiadomosci/:id', title: 'Wiadomości — Rynek', canActivate: [authGuard], loadComponent: () => import('./features/messages/messages.page').then((m) => m.MessagesPage) },
       { path: 'admin/zgloszenia', title: 'Zgłoszenia — Moderacja — Rynek', canActivate: [adminGuard], loadComponent: () => import('./features/admin/admin-reports.page').then((m) => m.AdminReportsPage) },
+      { path: 'admin/weryfikacje', title: 'Weryfikacja kanałów — Moderacja — Rynek', canActivate: [adminGuard], loadComponent: () => import('./features/admin/admin-verifications.page').then((m) => m.AdminVerificationsPage) },
       { path: 'powiadomienia', title: 'Powiadomienia — Rynek', canActivate: [authGuard], loadComponent: () => import('./features/notifications/notifications.page').then((m) => m.NotificationsPage) },
       {
         path: 'profil',
@@ -42,8 +43,8 @@ export const routes: Routes = [
     path: '',
     component: FocusLayout,
     children: [
-      { path: 'logowanie', title: 'Zaloguj się — Rynek', loadComponent: () => import('./features/auth/login.page').then((m) => m.LoginPage) },
-      { path: 'rejestracja', title: 'Załóż konto — Rynek', loadComponent: () => import('./features/auth/register.page').then((m) => m.RegisterPage) },
+      { path: 'logowanie', title: 'Zaloguj się — Rynek', canActivate: [guestGuard], loadComponent: () => import('./features/auth/login.page').then((m) => m.LoginPage) },
+      { path: 'rejestracja', title: 'Załóż konto — Rynek', canActivate: [guestGuard], loadComponent: () => import('./features/auth/register.page').then((m) => m.RegisterPage) },
       { path: 'haslo', title: 'Reset hasła — Rynek', loadComponent: () => import('./features/auth/password.page').then((m) => m.PasswordPage) },
       { path: 'witaj', title: 'Witaj na Rynku', canActivate: [authGuard], loadComponent: () => import('./features/onboarding/onboarding.page').then((m) => m.OnboardingPage) },
       { path: 'koszyk', title: 'Koszyk — Rynek', canActivate: [authGuard], loadComponent: () => import('./features/checkout/cart.page').then((m) => m.CartPage) },
@@ -55,6 +56,7 @@ export const routes: Routes = [
   {
     path: 'sprzedawca',
     canActivate: [sellerGuard],
+    canActivateChild: [channelGuard],
     loadComponent: () => import('./features/seller/seller-layout').then((m) => m.SellerLayout),
     children: [
       { path: '', title: 'Panel sprzedawcy — Rynek', loadComponent: () => import('./features/seller/overview.page').then((m) => m.SellerOverviewPage) },

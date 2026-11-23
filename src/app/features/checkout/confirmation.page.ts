@@ -17,7 +17,13 @@ import { StateView } from '../../ui/state-view';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="page narrow" style="padding-top:24px;text-align:center">
-      <span style="display:inline-grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--brand-tint);color:var(--brand)"><r-icon name="check" [size]="28" /></span>
+      @if (paymentFailed()) {
+        <span style="display:inline-grid;place-items:center;width:64px;height:64px;border-radius:50%;border:2px solid var(--danger);color:var(--danger)"><r-icon name="close" [size]="28" /></span>
+      } @else if (cancelled()) {
+        <span style="display:inline-grid;place-items:center;width:64px;height:64px;border-radius:50%;border:2px solid var(--line-strong);color:var(--ink-muted)"><r-icon name="close" [size]="28" /></span>
+      } @else {
+        <span style="display:inline-grid;place-items:center;width:64px;height:64px;border-radius:50%;background:var(--brand-tint);color:var(--brand)"><r-icon name="check" [size]="28" /></span>
+      }
       @if (bookingId()) {
         <h1 class="t-h1" style="margin-top:12px">Rezerwacja wysłana</h1>
         <r-state [res]="booking">
@@ -41,10 +47,12 @@ import { StateView } from '../../ui/state-view';
           }
         </r-state>
       } @else {
-        <h1 class="t-h1" style="margin-top:12px">Dziękujemy za zamówienie</h1>
+        <h1 class="t-h1" style="margin-top:12px">{{ orderHeading() }}</h1>
         <r-state [res]="data">
           @if (data.value(); as d) {
-            @if (d.payment; as p) {
+            @if (cancelled()) {
+              <p class="muted" style="margin:6px 0 16px">Zamówienie zostało anulowane, bo nie dotarła płatność w ciągu 30 minut. Produkty wróciły do sprzedaży.</p>
+            } @else if (d.payment; as p) {
               <p class="muted" style="margin:6px 0 16px">Płatność {{ p.amount | money }} — {{ paymentText(p.status) }}</p>
               @if (p.status === 'FAILED') {
                 <p class="t-cap" role="alert" style="margin:-8px 0 16px">@if (p.reason) { {{ p.reason }} }Zamówienie czeka na płatność 30 minut, potem je anulujemy.</p>
@@ -71,6 +79,14 @@ export class ConfirmationPage {
   protected readonly cls = statusClass;
 
   protected readonly orderIds = computed(() => (this.ordersParam() ?? '').split(',').filter(Boolean));
+  /** Wszystkie zamówienia anulowane (np. wygasły po 30 minutach): nie zachęcamy już do płacenia. */
+  protected readonly cancelled = computed(() => {
+    const orders = this.data.value()?.orders ?? [];
+    return orders.length > 0 && orders.every((o) => o.status === 'Anulowane');
+  });
+  protected readonly paymentFailed = computed(() => !this.bookingId() && !this.cancelled() && this.data.value()?.payment?.status === 'FAILED');
+  /** Przy nieudanej płatności nie dziękujemy za zamówienie: ono czeka na opłacenie. */
+  protected readonly orderHeading = computed(() => (this.cancelled() ? 'Zamówienie anulowane' : this.data.value()?.payment?.status === 'FAILED' ? 'Płatność się nie udała' : 'Dziękujemy za zamówienie'));
   protected readonly data = apiResource({
     params: () => (this.bookingId() ? undefined : { payment: this.paymentId(), orders: this.orderIds() }),
     stream: ({ params }) =>

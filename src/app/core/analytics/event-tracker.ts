@@ -3,6 +3,7 @@ import { Apis } from '../api/apis';
 import type { ClientEvent, Id } from '../api/models';
 
 type TrackedType = ClientEvent['type'];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Zdarzenia klienta dla statystyk sprzedawcy (analytics-service). Zbiera je i wysyła paczką co ~2 s albo po 20 sztukach, więc lista
@@ -20,6 +21,8 @@ export class EventTracker {
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   track(type: TrackedType, offerId: Id, options: { once?: boolean } = {}): void {
+    // Podgląd w kreatorze ma id „podglad”, a nie UUID: backend odrzuciłby całą paczkę (400).
+    if (!UUID.test(offerId)) return;
     if (options.once) {
       const key = `${type}:${offerId}`;
       if (this.seen.has(key)) return;

@@ -105,8 +105,9 @@ export type ReturnStatus = 'Zgłoszony' | 'Odrzucony' | 'Pieniądze zwrócone';
 
 export interface ReturnRequest {
   status: ReturnStatus;
-  reason: string;
-  requestedAt: IsoDateTime;
+  /** Brak powodu i daty zgłoszenia: zwrot całości z inicjatywy sprzedawcy, bez wniosku kupującego. */
+  reason?: string | null;
+  requestedAt?: IsoDateTime | null;
   /** Uzasadnienie odrzucenia od sprzedawcy. */
   decision?: string | null;
   decidedAt?: IsoDateTime | null;
@@ -125,6 +126,8 @@ export interface CreateOrderRequest {
   /** Tylko BUY_NOW; przy CART dostawa jest wybrana w koszyku. */
   shippingMethodId?: string;
   pickupPointId?: string | null;
+  /** Tylko BUY_NOW, jedna sztuka: zaakceptowana w rozmowie propozycja ceny (zużywa się raz). */
+  priceOfferId?: Id;
 }
 
 /* ---------- payment-service ---------- */
@@ -159,6 +162,23 @@ export interface Payment {
 export interface Balance {
   available: Money;
   pending: Money;
+  /** Prowizja platformy od wartości towarów (albo zaliczki), w procentach. */
+  commissionPercent?: number;
+}
+
+/** Przychód z zamówienia albo rezerwacji: kwota od kupującego, prowizja i kwota dla sprzedawcy. */
+export interface Earning {
+  referenceId: Id;
+  type: 'ORDER' | 'BOOKING';
+  /** Np. „Zamówienie #1078”; brak, gdy serwis zamówień nie odpowiedział. */
+  label?: string | null;
+  gross: Money;
+  commission: Money;
+  net: Money;
+  released: boolean;
+  /** Zwrócono całość: kwoty wynoszą 0. */
+  refunded: boolean;
+  createdAt: IsoDateTime;
 }
 
 export interface Payout {

@@ -3,7 +3,7 @@ import type { Observable } from 'rxjs';
 import { ApiClient, enc } from './api-base';
 import type {
   BusinessDetails, Channel, ChannelAbout, CreateChannelRequest, FollowedChannel, Id, UpdateChannelRequest,
-  VerificationStatus,
+  VerificationApplication, VerificationStatus,
 } from './models';
 
 /** channel-service (:8082) — kanał sprzedawcy i obserwowanie. */
@@ -43,6 +43,19 @@ export class ChannelApi extends ApiClient {
 
   requestVerification(channelId: Id, documentMediaIds: Id[]): Observable<{ status: VerificationStatus }> {
     return this.http.post<{ status: VerificationStatus }>(this.url(`/channels/${enc(channelId)}/verification`), { documentMediaIds });
+  }
+
+  /** Panel ADMIN: kanały czekające na decyzję o weryfikacji. */
+  listVerificationApplications(): Observable<VerificationApplication[]> {
+    return this.http.get<VerificationApplication[]>(this.url('/admin/channel-verifications'));
+  }
+
+  approveVerification(channelId: Id): Observable<void> {
+    return this.http.post<void>(this.url(`/admin/channel-verifications/${enc(channelId)}/approve`), null);
+  }
+
+  rejectVerification(channelId: Id): Observable<void> {
+    return this.http.post<void>(this.url(`/admin/channel-verifications/${enc(channelId)}/reject`), null);
   }
 
   getVerificationStatus(channelId: Id): Observable<{ status: VerificationStatus }> {

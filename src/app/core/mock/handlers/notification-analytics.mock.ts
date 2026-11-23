@@ -33,7 +33,7 @@ export const ANALYTICS_MOCKS = [
         { key: 'views', label: 'Wyświetlenia', value: Math.round(18_420 * f), change: 12 },
         { key: 'videoViews', label: 'Obejrzenia filmów', value: Math.round(6_910 * f), change: 21 },
         { key: 'orders', label: 'Zamówienia', value: Math.round(142 * f), change: -3 },
-        { key: 'revenue', label: 'Przychód', value: Math.round(41_870 * f), change: 5, money: pln(Math.round(4_187_000 * f)) },
+        { key: 'revenue', label: 'Przychód (towary)', value: Math.round(41_870 * f), change: 5, money: pln(Math.round(4_187_000 * f)) },
       ],
     };
   }),

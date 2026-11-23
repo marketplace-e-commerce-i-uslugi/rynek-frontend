@@ -4,7 +4,9 @@ import { RouterLink } from '@angular/router';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Booking } from '../../core/api/models';
+import { formatMoney } from '../../core/format/format';
 import { DateTimePipe, MoneyPipe } from '../../core/format/format.pipes';
+import { ConfirmService } from '../../core/confirm.service';
 import { ToastService } from '../../core/toast.service';
 import { Icon } from '../../ui/icon';
 import { PageHeader } from '../../ui/page-header';
@@ -48,7 +50,7 @@ import { statusClass } from './status';
                 <button type="button" class="r-btn sm secondary" (click)="ics(b)"><r-icon name="calendar" [size]="16" />Do kalendarza</button>
                 <button type="button" class="r-btn sm danger" (click)="cancel(b)">Anuluj</button>
               }
-              @if (b.status === 'Wykonana' && !b.reviewed) { <button type="button" class="r-btn sm" (click)="reviewFor.set(b)">Wystaw opinię</button> }
+              @if (b.status === 'Wykonana' && !b.reviewed) { <button type="button" class="r-btn sm" (click)="reviewFor.set(b); rating.set(0)">Wystaw opinię</button> }
             </div>
           </article>
         }
@@ -69,9 +71,10 @@ import { statusClass } from './status';
 export class BookingsPage {
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
   protected readonly bookings = apiResource({ stream: () => this.api.booking.listMyBookings() });
   protected readonly reviewFor = signal<Booking | null>(null);
-  protected readonly rating = signal(5);
+  protected readonly rating = signal(0);
   protected text = '';
   protected readonly cls = statusClass;
 
@@ -79,8 +82,11 @@ export class BookingsPage {
     this.api.booking.acceptProposal(b.id).subscribe({ next: () => (this.toast.show('Termin przyjęty'), this.bookings.reload()), error: (e) => this.toast.error(e) });
   }
 
-  protected cancel(b: Booking): void {
-    this.api.booking.cancelBooking(b.id).subscribe({ next: () => (this.toast.show('Rezerwacja anulowana'), this.bookings.reload()), error: (e) => this.toast.error(e) });
+  protected async cancel(b: Booking): Promise<void> {
+    const refund = b.paymentId ? `Zaliczka ${formatMoney(b.deposit)} wróci na Twoje konto.` : undefined;
+    const ok = await this.confirm.ask({ title: `Anulować rezerwację „${b.offerTitle}”?`, message: refund, confirm: 'Anuluj rezerwację', cancel: 'Zostaw', danger: true });
+    if (!ok) return;
+    this.api.booking.cancelBooking(b.id).subscribe({ next: () => (this.toast.show(refund ? `Rezerwacja anulowana. ${refund}` : 'Rezerwacja anulowana'), this.bookings.reload()), error: (e) => this.toast.error(e) });
   }
 
   protected ics(b: Booking): void {
@@ -98,6 +104,10 @@ export class BookingsPage {
   }
 
   protected review(b: Booking): void {
+    if (this.rating() < 1) {
+      this.toast.show('Wybierz ocenę od 1 do 5 gwiazdek.', 'error');
+      return;
+    }
     this.api.engagement.reviewBooking(b.id, { rating: this.rating(), text: this.text }).subscribe({
       next: () => {
         this.reviewFor.set(null);

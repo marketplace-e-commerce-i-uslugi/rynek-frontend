@@ -6,6 +6,7 @@ import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import { SerialSaver } from '../../core/http/serial-saver';
 import type { NotificationSettings, Preferences, Role } from '../../core/api/models';
+import { DateTimePipe } from '../../core/format/format.pipes';
 import { AuthStore } from '../../core/auth/auth.store';
 import { ThemeService } from '../../core/theme.service';
 import { ToastService } from '../../core/toast.service';
@@ -19,7 +20,7 @@ import { Sheet } from '../../ui/sheet';
  */
 @Component({
   selector: 'r-settings-page',
-  imports: [FormsModule, PageHeader, Sheet],
+  imports: [FormsModule, PageHeader, Sheet, DateTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     section { margin-top: 20px; }
@@ -79,6 +80,16 @@ import { Sheet } from '../../ui/sheet';
         </section>
       }
 
+      <section aria-labelledby="s-sessions">
+        <h2 id="s-sessions" class="t-h3">Zalogowane urządzenia</h2>
+        @for (s of sessions.value() ?? []; track s.id) {
+          <div class="sw-row"><span class="grow">Zalogowano {{ s.createdAt | dateTime }}</span>@if (s.current) { <span class="r-status ok">To urządzenie</span> }</div>
+        }
+        @if ((sessions.value() ?? []).length > 1) {
+          <button type="button" class="r-btn sm ghost" style="margin-top:8px" (click)="logoutOthers()">Wyloguj z pozostałych urządzeń</button>
+        }
+      </section>
+
       <section aria-labelledby="s-danger">
         <h2 id="s-danger" class="t-h3">Konto</h2>
         <div class="row wrap-row" style="margin-top:8px">
@@ -102,7 +113,7 @@ export class SettingsPage {
   private readonly toast = inject(ToastService);
   private readonly router = inject(Router);
 
-  protected readonly roleOptions: { role: Role; label: string }[] = [{ role: 'BUYER', label: 'Kupujący' }, { role: 'SERVICE_PROVIDER', label: 'Usługodawca' }, { role: 'MERCHANT', label: 'Merchant' }];
+  protected readonly roleOptions: { role: Role; label: string }[] = [{ role: 'BUYER', label: 'Kupujący' }, { role: 'SERVICE_PROVIDER', label: 'Usługodawca' }, { role: 'MERCHANT', label: 'Sklep' }];
   protected readonly notifCategories: { key: keyof NotificationSettings['categories']; label: string }[] = [
     { key: 'messages', label: 'Nowe wiadomości' }, { key: 'orders', label: 'Zamówienia' }, { key: 'bookings', label: 'Rezerwacje i przypomnienia' }, { key: 'followed', label: 'Nowe oferty obserwowanych kanałów' },
   ];
@@ -122,6 +133,8 @@ export class SettingsPage {
   private serverTheme: Preferences['theme'] = 'system';
   private themeChosen = false;
 
+  protected readonly sessions = apiResource({ params: () => this.auth.user()?.id ?? undefined, stream: () => this.api.identity.listSessions() });
+
   private readonly settings = apiResource({ stream: () => this.api.notification.getSettings() });
   private readonly prefs = apiResource({ params: () => this.auth.user()?.id ?? undefined, stream: () => this.api.identity.getPreferences() });
   /** Ostatni stan potwierdzony przez serwer: do niego wracamy, gdy zapis się nie uda. */
@@ -131,6 +144,16 @@ export class SettingsPage {
     (value) => this.api.notification.setSettings(value).pipe(tap((saved) => (this.confirmed = saved))),
     (e) => (this.notif.set(this.confirmed), this.toast.error(e)),
   );
+
+  protected logoutOthers(): void {
+    this.api.identity.logoutOtherSessions().subscribe({
+      next: () => {
+        this.toast.show('Wylogowano z pozostałych urządzeń');
+        this.sessions.reload();
+      },
+      error: (e) => this.toast.error(e),
+    });
+  }
 
   constructor() {
     effect(() => {

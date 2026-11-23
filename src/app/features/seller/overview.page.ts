@@ -44,6 +44,13 @@ export const RANGES: { id: AnalyticsRange; label: string; period: string }[] = [
         <a class="r-btn sm accent" routerLink="/sprzedawca/oferta/nowa"><r-icon name="plus" [size]="20" />Dodaj ofertę</a>
       </div>
 
+      @if (!hasChannel()) {
+        <div class="r-card" style="text-align:center;padding:32px 16px">
+          <h2 class="t-h3">Załóż kanał, żeby zobaczyć statystyki</h2>
+          <p class="t-cap" style="margin:6px 0 16px">Statystyki, oferty i zamówienia pojawią się, gdy utworzysz swój kanał.</p>
+          <a class="r-btn accent" routerLink="/sprzedawca/kanal">Załóż kanał</a>
+        </div>
+      } @else {
       <r-state [res]="overview">
         <div class="kpis">
           @for (k of overview.value()?.kpis ?? []; track k.key) {
@@ -88,6 +95,7 @@ export const RANGES: { id: AnalyticsRange; label: string; period: string }[] = [
           <a class="r-btn sm secondary" routerLink="/sprzedawca/wyplaty">Wypłaty</a>
         </div>
       }
+      }
     </div>
   `,
 })
@@ -98,9 +106,10 @@ export class SellerOverviewPage {
   protected readonly range = signal<AnalyticsRange>('30d');
   protected readonly cls = statusClass;
 
-  protected readonly overview = apiResource({ params: () => this.range(), stream: ({ params }) => this.api.analytics.getOverview(params) });
-  protected readonly series = apiResource({ params: () => this.range(), stream: ({ params }) => this.api.analytics.getTimeseries('views', params) });
-  protected readonly top = apiResource({ params: () => this.range(), stream: ({ params }) => this.api.analytics.getTopOffers(params) });
+  protected readonly hasChannel = computed(() => !!this.auth.user()?.channelId);
+  protected readonly overview = apiResource({ params: () => (this.hasChannel() ? this.range() : undefined), stream: ({ params }) => this.api.analytics.getOverview(params) });
+  protected readonly series = apiResource({ params: () => (this.hasChannel() ? this.range() : undefined), stream: ({ params }) => this.api.analytics.getTimeseries('views', params) });
+  protected readonly top = apiResource({ params: () => (this.hasChannel() ? this.range() : undefined), stream: ({ params }) => this.api.analytics.getTopOffers(params) });
   protected readonly orders = apiResource({ stream: () => this.api.order.listSellerOrders() });
   protected readonly balance = apiResource({ stream: () => this.api.payment.getBalance() });
   private readonly channel = apiResource({ params: () => this.auth.user()?.channelId ?? undefined, stream: ({ params }) => this.api.channel.getChannel(params) });

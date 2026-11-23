@@ -37,7 +37,7 @@ const STATUS_LABEL: Record<OfferStatus, string> = { PUBLISHED: 'Aktywna', DRAFT:
             <r-thumb [tone]="o.tone" [placeholder]="o.title" [src]="o.thumbnailUrl ?? null" ratio="1" radius="var(--radius-md)" />
             <div>
               <div class="row"><a class="r-title grow" [routerLink]="['/oferta', o.id]">{{ o.title }}</a><span class="r-status" [class.ok]="o.status === 'PUBLISHED'" [class.warn]="o.status !== 'PUBLISHED'">{{ label(o.status) }}</span>@if (o.blocked) { <span class="r-status warn">Zablokowana przez moderatora</span> }</div>
-              <div class="r-meta">{{ o.type === 'SERVICE' ? (o.price | priceFrom: o.priceUnit) : (o.price | money) }} · {{ o.views | compact }} wyświetleń @if (o.type === 'PRODUCT') { · stan: {{ o.stock ?? 0 }} szt. }</div>
+              <div class="r-meta">{{ o.type === 'SERVICE' ? (o.price | priceFrom: o.priceUnit) : (o.price | money) }} · {{ viewsOf(o.id) | compact }} wyświetleń (30 dni) @if (o.type === 'PRODUCT') { · stan: {{ o.stock === null || o.stock === undefined ? 'bez limitu' : o.stock + ' szt.' }} }</div>
               <div class="acts">
                 <a class="r-btn sm ghost" [routerLink]="['/sprzedawca/oferta', o.id, 'edycja']"><r-icon name="edit" [size]="16" />Edytuj</a>
                 @if (o.status === 'PUBLISHED') { <button type="button" class="r-btn sm ghost" (click)="unpublish(o)">Wstrzymaj</button> } @else { <button type="button" class="r-btn sm" [disabled]="o.blocked" [attr.title]="o.blocked ? 'Ofertę zablokował moderator, więc nie można jej opublikować.' : null" (click)="publish(o)">Opublikuj</button> }
@@ -72,6 +72,12 @@ export class SellerOffersPage {
   protected readonly status = signal<OfferStatus | null>(null);
   protected readonly stockFor = signal<MyOffer | null>(null);
   protected stock = 0;
+  /** Wyświetlenia z ostatnich 30 dni (analytics); lista ofert z catalog ich nie niesie. */
+  private readonly topViews = apiResource({ stream: () => this.api.analytics.getTopOffers('30d') });
+  protected viewsOf(offerId: string): number {
+    return this.topViews.value()?.find((t) => t.offerId === offerId)?.views ?? 0;
+  }
+
   protected readonly offers = apiResource({ params: () => ({ status: this.status() }), stream: ({ params }) => this.api.catalog.listMyOffers(params.status ?? undefined) });
   protected readonly pager = cursorPager(() => this.offers.value(), (cursor) => this.api.catalog.listMyOffers(this.status() ?? undefined, cursor), (o) => o.id);
 

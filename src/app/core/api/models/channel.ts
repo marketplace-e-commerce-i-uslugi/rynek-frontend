@@ -46,6 +46,17 @@ export interface UpdateChannelRequest {
   email?: string;
 }
 
+/** Wniosek o weryfikację kanału (panel ADMIN): dane firmy i krótko ważne adresy dokumentów. */
+export interface VerificationApplication {
+  channelId: Id;
+  handle: string;
+  name: string;
+  companyName: string;
+  nip: string;
+  registeredAddress: string;
+  documents: { mediaId: Id; url?: string | null; submittedAt: IsoDateTime }[];
+}
+
 export interface FollowedChannel {
   id: Id;
   handle: string;

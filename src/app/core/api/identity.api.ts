@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import type { Observable } from 'rxjs';
 import { ApiClient, enc, query } from './api-base';
 import type {
-  Address, AddressInput, AuthTokens, CursorPage, Id, LoginRequest, OfferCard, Preferences, RegisterRequest,
+  Address, AddressInput, AuthSession, AuthTokens, CursorPage, Id, LoginRequest, OfferCard, Preferences, RegisterRequest,
   Role, UpdateMeRequest, User,
 } from './models';
 
@@ -23,6 +23,15 @@ export class IdentityApi extends ApiClient {
 
   refreshToken(refreshToken: string): Observable<AuthTokens> {
     return this.http.post<AuthTokens>(this.url('/auth/refresh'), { refreshToken });
+  }
+
+  listSessions(): Observable<AuthSession[]> {
+    return this.http.get<AuthSession[]>(this.url('/users/me/sessions'));
+  }
+
+  /** Wylogowanie ze wszystkich urządzeń poza bieżącym. */
+  logoutOtherSessions(): Observable<void> {
+    return this.http.post<void>(this.url('/users/me/sessions/logout-others'), null);
   }
 
   logout(): Observable<void> {

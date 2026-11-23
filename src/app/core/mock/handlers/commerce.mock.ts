@@ -192,7 +192,11 @@ export const PAYMENT_MOCKS = [
     { id: 'po-2', amount: pln(980_000), createdAt: new Date(Date.now() - 16 * 86_400_000).toISOString(), status: 'Wypłacono' },
     { id: 'po-1', amount: pln(1_130_000), createdAt: new Date(Date.now() - 30 * 86_400_000).toISOString(), status: 'Wypłacono' },
   ])),
-  route('payment', 'GET', '/api/v1/seller/balance', () => ({ available: pln(836_000), pending: pln(213_800) })),
+  route('payment', 'GET', '/api/v1/seller/balance', () => ({ available: pln(836_000), pending: pln(213_800), commissionPercent: 10 })),
+  route('payment', 'GET', '/api/v1/seller/earnings', () => page([
+    { referenceId: 'e-2', type: 'ORDER', gross: pln(41_299), commission: pln(3_800), net: pln(37_499), released: true, refunded: false, label: 'Zamówienie #1042', createdAt: new Date(Date.now() - 3 * 86_400_000).toISOString() },
+    { referenceId: 'e-1', type: 'ORDER', gross: pln(12_999), commission: pln(1_150), net: pln(11_849), released: false, refunded: false, label: 'Zamówienie #1043', createdAt: new Date(Date.now() - 86_400_000).toISOString() },
+  ])),
   route('payment', 'GET', '/api/v1/seller/payout-account', ({ db }) => {
     if (!db.payoutAccount) throw new MockHttpError(404, 'Nie dodano jeszcze rachunku do wypłat.');
     return db.payoutAccount;

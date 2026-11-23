@@ -44,8 +44,8 @@ import { statusClass } from '../profile/status';
             @for (l of o.lines; track l.offerId) { <div>{{ l.title }} × {{ l.quantity }}</div> }
             @if (o.returnRequest; as r) {
               <div class="ret" role="status">
-                <div class="row"><b class="grow">Zwrot: {{ r.status }}</b><span class="t-cap">{{ r.requestedAt | shortDate }}</span></div>
-                <div class="t-cap">Powód kupującego: {{ r.reason }}</div>
+                <div class="row"><b class="grow">Zwrot: {{ r.status }}</b><span class="t-cap">{{ (r.requestedAt ?? r.decidedAt) | shortDate }}</span></div>
+                @if (r.reason) { <div class="t-cap">Powód kupującego: {{ r.reason }}</div> } @else { <div class="t-cap">Zwrot z Twojej inicjatywy.</div> }
                 @if (r.status === 'Zgłoszony') { <div class="t-cap">Przyjmij zwrot przyciskiem „Zwróć środki” albo odrzuć go z uzasadnieniem.</div> }
                 @if (r.status === 'Odrzucony') { <div class="t-cap">Twoje uzasadnienie: {{ r.decision }}</div> }
               </div>
@@ -55,9 +55,11 @@ import { statusClass } from '../profile/status';
                 <button type="button" class="r-btn sm" (click)="openShip(o)"><r-icon name="box" [size]="16" />Utwórz etykietę</button>
               }
               @if (o.status === 'Do wysłania') {
-                <button type="button" class="r-btn sm" (click)="openShip(o)"><r-icon name="truck" [size]="16" />Oznacz jako wysłane</button>
+                <button type="button" class="r-btn sm" (click)="openShip(o)"><r-icon name="truck" [size]="16" />{{ o.shipping?.methodId === 'pickup' ? 'Przekaż do odbioru' : 'Oznacz jako wysłane' }}</button>
               }
-              @if (o.status === 'W drodze') { <button type="button" class="r-btn sm" (click)="setStatus(o, 'Zrealizowane')">Oznacz jako zrealizowane</button> }
+              @if (o.status === 'W drodze' && o.shipping?.methodId === 'pickup' && o.returnRequest?.status !== 'Pieniądze zwrócone') { <button type="button" class="r-btn sm" (click)="setStatus(o, 'Zrealizowane')">Oznacz jako zrealizowane</button> }
+              @if (o.returnRequest?.status === 'Pieniądze zwrócone') { <span class="r-status warn">Pieniądze zwrócone kupującemu</span> }
+              @else if (o.status === 'W drodze' && o.shipping?.methodId !== 'pickup') { <span class="t-cap">Zrealizuje się po doręczeniu przez przewoźnika.</span> }
               @if (o.shipmentId) {
                 <button type="button" class="r-btn sm ghost" (click)="label(o)">Pobierz etykietę</button>
                 <button type="button" class="r-btn sm ghost" (click)="track.set(track() === o.shipmentId ? null : o.shipmentId)">Śledzenie</button>
@@ -84,10 +86,10 @@ import { statusClass } from '../profile/status';
       </r-sheet>
     }
     @if (shipFor(); as o) {
-      <r-sheet title="Wysyłka zamówienia" (closed)="shipFor.set(null)">
+      <r-sheet [title]="o.shipping?.methodId === 'pickup' ? 'Odbiór osobisty' : 'Wysyłka zamówienia'" (closed)="shipFor.set(null)">
         <p class="t-cap">{{ o.number }} · {{ o.buyerName }}</p>
         @if (o.shipping?.methodId === 'pickup') {
-          <p class="t-cap" style="margin-top:12px">Kupujący odbiera zamówienie osobiście. Wpisz dowolny numer potwierdzenia albo „odbiór osobisty”.</p>
+          <p class="t-cap" style="margin-top:12px">Kupujący odbiera zamówienie osobiście. Po przekazaniu zamówienia oznacz je jako zrealizowane.</p>
         } @else if (o.shipmentId) {
           <p class="t-cap" style="margin-top:12px">Przesyłka {{ o.trackingNumber }} jest już utworzona. Etykietę pobierzesz przyciskiem „Pobierz etykietę”.</p>
         } @else {
@@ -100,9 +102,11 @@ import { statusClass } from '../profile/status';
           </fieldset>
           <button type="button" class="r-btn secondary block" style="margin-top:8px" [disabled]="labelBusy()" (click)="createLabel(o)">Utwórz przesyłkę i etykietę</button>
         }
-        <label class="r-label" for="trk" style="margin-top:12px">Numer przesyłki</label>
-        <div class="r-input"><input id="trk" name="trk" [(ngModel)]="trackingNumber" /></div>
-        <button type="button" class="r-btn block" style="margin-top:12px" [disabled]="!trackingNumber.trim()" (click)="ship(o)">Oznacz jako wysłane</button>
+        @if (o.shipping?.methodId !== 'pickup') {
+          <label class="r-label" for="trk" style="margin-top:12px">Numer przesyłki</label>
+          <div class="r-input"><input id="trk" name="trk" [(ngModel)]="trackingNumber" /></div>
+        }
+        <button type="button" class="r-btn block" style="margin-top:12px" [disabled]="!trackingNumber.trim()" (click)="ship(o)">{{ o.shipping?.methodId === 'pickup' ? 'Przekaż do odbioru' : 'Oznacz jako wysłane' }}</button>
       </r-sheet>
     }
   `,
@@ -129,7 +133,8 @@ export class SellerOrdersPage {
 
   /** Arkusz wysyłki: numer z przesyłki tego zamówienia albo pusty, nigdy z poprzednio otwartego zamówienia. */
   protected openShip(o: Order): void {
-    this.trackingNumber = o.trackingNumber ?? '';
+    // Odbiór osobisty nie ma przesyłki: backend wymaga niepustego numeru, więc wpisujemy stały znacznik.
+    this.trackingNumber = o.trackingNumber ?? (o.shipping?.methodId === 'pickup' ? 'odbiór osobisty' : '');
     this.shipFor.set(o);
   }
 
@@ -167,7 +172,7 @@ export class SellerOrdersPage {
       next: () => {
         this.shipFor.set(null);
         this.trackingNumber = '';
-        this.toast.show(`${o.number}: w drodze`);
+        this.toast.show(o.shipping?.methodId === 'pickup' ? `${o.number}: przekazane do odbioru` : `${o.number}: w drodze`);
         this.orders.reload();
       },
       error: (e) => this.toast.error(e),
@@ -203,7 +208,7 @@ export class SellerOrdersPage {
   /** Cała pozostała kwota; backend odpowiada 409, gdy pieniądze za to zamówienie już wróciły. Przy zgłoszonym zwrocie to jego przyjęcie. */
   protected async refund(o: Order): Promise<void> {
     if (!o.paymentId) return;
-    const ok = await this.confirm.ask({ title: 'Zwrócić środki?', message: `Kupujący dostanie zwrot za ${o.number} (do ${formatMoney(o.total)}).`, confirm: 'Zwróć środki', danger: true });
+    const ok = await this.confirm.ask({ title: 'Zwrócić środki?', message: `Kupujący dostanie zwrot całej kwoty za ${o.number}: ${formatMoney(o.total)}.`, confirm: 'Zwróć środki', danger: true });
     if (!ok) return;
     this.api.payment.refund(o.paymentId, o.id).subscribe({
       next: (p) => (this.toast.show(`Zwrócono ${formatMoney(p.refunded ?? o.total)}`), this.orders.reload()),

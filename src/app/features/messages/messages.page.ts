@@ -5,9 +5,10 @@ import { Router, RouterLink } from '@angular/router';
 import { switchMap } from 'rxjs';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
-import type { ChatMessage, ChatRole } from '../../core/api/models';
+import type { ChatMessage, ChatRole, PriceOffer } from '../../core/api/models';
 import { parseZloty, pln } from '../../core/format/format';
-import { RelativeDayPipe } from '../../core/format/format.pipes';
+import { describeError } from '../../core/http/api-error';
+import { DateTimePipe, MoneyPipe, RelativeDayPipe } from '../../core/format/format.pipes';
 import { type ChatEvent, ChatRealtimeService } from '../../core/realtime/chat-realtime.service';
 import { SessionCounts } from '../../core/stores/session-counts';
 import { ToastService } from '../../core/toast.service';
@@ -26,7 +27,7 @@ import { Thumb } from '../../ui/thumb';
  */
 @Component({
   selector: 'r-messages-page',
-  imports: [FormsModule, RouterLink, Avatar, ChatBubble, Icon, Thumb, StateView, Sheet, RelativeDayPipe],
+  imports: [FormsModule, RouterLink, Avatar, ChatBubble, Icon, Thumb, StateView, Sheet, RelativeDayPipe, MoneyPipe, DateTimePipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: `
     .panes { display: grid; min-height: calc(100vh - 64px - 120px); }
@@ -90,7 +91,12 @@ import { Thumb } from '../../ui/thumb';
                     <div class="grow"><a class="r-title" style="font-size:14px" [routerLink]="['/oferta', o.id]">{{ o.title }}</a><div class="r-price" style="font-size:16px">{{ price(o) }}</div></div>
                     @if (c.role === 'buying') {
                       @if (o.type === 'PRODUCT') {
-                        <a class="r-btn sm accent" [routerLink]="['/zamowienie']" [queryParams]="{ offerId: o.id, qty: 1 }">Kup teraz</a>
+                        @if (agreedPrice(); as ap) {
+                          <a class="r-btn sm accent" [routerLink]="['/zamowienie']" [queryParams]="{ offerId: o.id, qty: 1, priceOfferId: ap.id, agreed: ap.price.amount }">Kup teraz za {{ ap.price | money }}</a>
+                          <span class="t-cap">do {{ ap.expiresAt | dateTime }}</span>
+                        } @else {
+                          <a class="r-btn sm accent" [routerLink]="['/zamowienie']" [queryParams]="{ offerId: o.id, qty: 1 }">Kup teraz</a>
+                        }
                       } @else {
                         <a class="r-btn sm accent" [routerLink]="['/oferta', o.id]">Zarezerwuj</a>
                       }
@@ -109,14 +115,16 @@ import { Thumb } from '../../ui/thumb';
                   <p class="composer t-cap" role="status">Rozmowa jest zablokowana.</p>
                 } @else {
                   <div class="composer">
-                    <div class="r-chips" style="margin-bottom:8px" aria-label="Szybkie odpowiedzi">
-                      @for (q of quickReplies.value() ?? []; track q) {
-                        <button type="button" class="r-chip out" (click)="quick(q)">{{ q }}</button>
-                      }
-                    </div>
+                    @if (c.role === 'buying') {
+                      <div class="r-chips" style="margin-bottom:8px" aria-label="Szybkie odpowiedzi">
+                        @for (q of quickReplies.value() ?? []; track q) {
+                          <button type="button" class="r-chip out" (click)="quick(q)">{{ q }}</button>
+                        }
+                      </div>
+                    }
                     <form class="row" (ngSubmit)="send()">
                       <label class="r-btn icon ghost" style="cursor:pointer" aria-label="Dodaj załącznik">
-                        <r-icon name="attach" /><input type="file" accept="image/*" class="sr-only" (change)="attach($event)" />
+                        <r-icon name="attach" /><input type="file" accept="image/*,application/pdf" class="sr-only" (change)="attach($event)" />
                       </label>
                       <label class="r-input grow" style="border-radius:24px"><span class="sr-only">Wiadomość</span><input name="text" placeholder="Napisz wiadomość" [(ngModel)]="text" autocomplete="off" (input)="realtime.sendTyping(c.id)" (keydown.enter)="onEnter($event)" /></label>
                       <button type="submit" class="r-btn icon" [disabled]="!text.trim() || sending()" aria-label="Wyślij"><r-icon name="send" /></button>
@@ -141,7 +149,7 @@ import { Thumb } from '../../ui/thumb';
     }
     @if (blockOpen()) {
       <r-sheet title="Opcje rozmowy" (closed)="blockOpen.set(false)">
-        <p class="t-cap" style="margin-bottom:12px">Po zablokowaniu rozmówca nie napisze do Ciebie w tej rozmowie.</p>
+        <p class="t-cap" style="margin-bottom:12px">Po zablokowaniu rozmówca nie napisze do Ciebie, a Ty do niego. Blokady dotyczą wszystkich rozmów z tą osobą i nie da się ich cofnąć w aplikacji.</p>
         <button type="button" class="r-btn danger block" (click)="block()">Zablokuj rozmówcę</button>
       </r-sheet>
     }
@@ -184,6 +192,8 @@ export class MessagesPage {
   });
 
   constructor() {
+    const tick = setInterval(() => this.now.set(Date.now()), 15_000);
+    inject(DestroyRef).onDestroy(() => clearInterval(tick));
     this.realtime.connect();
     this.realtime.events.pipe(takeUntilDestroyed(inject(DestroyRef))).subscribe((e) => this.onLive(e));
     inject(DestroyRef).onDestroy(() => {
@@ -225,7 +235,7 @@ export class MessagesPage {
       if (open) this.showTyping();
       return;
     }
-    if (e.type === 'read') {
+    if (e.type === 'read' || e.type === 'price-decided') {
       if (open) this.refreshHistory();
       return;
     }
@@ -288,6 +298,17 @@ export class MessagesPage {
     this.typingTimer = setTimeout(() => this.typing.set(false), 4000);
   }
 
+  /** Najnowsza zaakceptowana, nieużyta i jeszcze ważna cena z tej rozmowy: „Kup teraz” kupuje po niej. */
+  /** Czas do sprawdzania ważności uzgodnionej ceny: po upływie terminu przycisk „Kup teraz za…” znika bez przeładowania. */
+  private readonly now = signal(Date.now());
+  protected readonly agreedPrice = computed(() => {
+    const now = this.now();
+    const valid = this.messages()
+      .map((m) => m.priceOffer)
+      .filter((po): po is PriceOffer => !!po && po.status === 'ACCEPTED' && !po.used && !!po.expiresAt && new Date(po.expiresAt).getTime() > now);
+    return valid.at(-1) ?? null;
+  });
+
   protected price(o: Parameters<typeof offerPrice>[0]): string {
     return offerPrice(o);
   }
@@ -341,7 +362,13 @@ export class MessagesPage {
       .pipe(
         switchMap((media) => this.api.chat.createMessage(id, { text: `Załącznik: ${file.name}`, attachmentMediaId: media.id })),
       )
-      .subscribe({ next: () => (this.refreshHistory(), this.chats.reload(), this.recheckReceipt()), error: (e) => this.toast.error(e) });
+      .subscribe({ next: () => (this.refreshHistory(), this.chats.reload(), this.recheckReceipt()), error: (e) => {
+        // Błąd pliku (typ, rozmiar) to sam komunikat, bez „Sprawdź dane.” jak przy formularzu.
+        const view = describeError(e);
+        if (view.status === 400 || view.status === 422) this.toast.show(view.detail, 'error');
+        else this.toast.error(e);
+      },
+    });
   }
 
   protected proposePrice(): void {

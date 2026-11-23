@@ -32,6 +32,11 @@ import { PaymentStep } from './payment-step';
   template: `
     <div class="page medium">
       <r-page-header title="Dostawa i płatność" [large]="true" />
+      @if (orderClosed()) {
+        <div class="r-card" role="alert" style="margin-bottom:16px"><b>To zamówienie nie czeka już na płatność.</b>
+          <p class="t-cap" style="margin:6px 0 12px">Zostało anulowane (np. po 30 minutach bez płatności) albo jest już opłacone. Zapas wrócił do sprzedaży.</p>
+          <a class="r-btn secondary" routerLink="/profil/zamowienia">Moje zamówienia</a> <a class="r-btn ghost" routerLink="/">Wróć do ofert</a></div>
+      }
       <div class="layout">
         <div>
           <fieldset style="border:0;margin:0;padding:0">
@@ -122,8 +127,8 @@ import { PaymentStep } from './payment-step';
           <div class="row"><span class="grow muted">Dostawa</span>{{ shippingTotal() | money }}</div>
           <hr class="hr" />
           <div class="row"><b class="grow">Razem</b><span class="r-price" style="font-size:22px">{{ total() | money }}</span></div>
-          <button type="button" class="r-btn accent block" style="margin-top:14px" [disabled]="busy() || !addressId() || missingPoint() || noItems() || !!pending()" (click)="pay()">
-            {{ busy() ? 'Przetwarzanie…' : noItems() ? 'Zapłać' : 'Zapłać ' + totalText() }}
+          <button type="button" class="r-btn accent block" style="margin-top:14px" [disabled]="busy() || !addressId() || missingPoint() || noItems() || orderClosed() || !!pending()" (click)="pay()">
+            {{ busy() ? 'Przetwarzanie…' : noItems() || orderClosed() ? 'Zapłać' : 'Zapłać ' + totalText() }}
           </button>
           @if (payError()) { <p class="t-cap dangerc" role="alert" style="margin-top:6px">{{ payError() }}</p> }
           @if (!addressId()) { <p class="t-cap" style="margin-top:6px">Wybierz adres dostawy.</p> }
@@ -137,6 +142,9 @@ import { PaymentStep } from './payment-step';
 export class CheckoutPage {
   readonly offerId = input<string | undefined>(undefined);
   readonly qtyParam = input<string | undefined>(undefined, { alias: 'qty' });
+  /** Cena uzgodniona w rozmowie: zaakceptowana propozycja (id do serwera, kwota tylko do podglądu; zamówienie liczy serwer). */
+  readonly priceOfferId = input<string | undefined>(undefined);
+  readonly agreedParam = input<string | undefined>(undefined, { alias: 'agreed' });
   /** Ponowna płatność za złożone zamówienia (?orders=id1,id2), np. po odrzuconej płatności kartą. */
   readonly ordersParam = input<string | undefined>(undefined, { alias: 'orders' });
   private readonly api = inject(Apis);
@@ -191,11 +199,27 @@ export class CheckoutPage {
     params: () => (this.ordersParam() ?? '').split(',').filter(Boolean),
     stream: ({ params }) => (params.length ? forkJoin(params.map((id) => this.api.order.getOrder(id))) : of([])),
   });
+  /** Link z zamówieniami, z których żadne nie czeka już na płatność (anulowane po wygaśnięciu albo opłacone). */
+  protected readonly orderClosed = computed(() => {
+    const found = this.existing.value();
+    return !!found?.length && !this.placed().length && !found.some((o) => o.status === 'Oczekuje na płatność');
+  });
   protected readonly cartRes = apiResource({ params: () => (this.offerId() || this.ordersParam() ? undefined : true), stream: () => this.api.cart.getCart() });
   private readonly preview = apiResource({ params: () => (this.offerId() || this.ordersParam() ? undefined : true), stream: () => this.api.cart.previewCheckout() });
 
+  /** „Kup teraz”: niższa z ceny z rozmowy i bieżącej ceny oferty (tak samo liczy order-service). */
+  protected readonly unitPrice = computed(() => {
+    const catalogPrice = this.offer.value()?.price.amount ?? 0;
+    const agreed = Number(this.agreedParam());
+    return this.usedPriceOfferId() && agreed > 0 ? Math.min(agreed, catalogPrice || agreed) : catalogPrice;
+  });
+
+  /** Serwer odmówił uzgodnionej ceny (wykorzystana, wygasła, odrzucona): dalej liczymy po cenie z oferty. */
+  private readonly priceOfferRefused = signal(false);
+  protected readonly usedPriceOfferId = computed(() => (this.priceOfferRefused() ? undefined : this.priceOfferId()));
+
   protected readonly itemsTotal = computed(() =>
-    this.placed().length ? pln(this.placed().reduce((sum, o) => sum + (o.itemsTotal?.amount ?? o.total.amount), 0)) : this.offerId() ? pln((this.offer.value()?.price.amount ?? 0) * this.qty()) : this.preview.value()?.itemsTotal ?? pln(0),
+    this.placed().length ? pln(this.placed().reduce((sum, o) => sum + (o.itemsTotal?.amount ?? o.total.amount), 0)) : this.offerId() ? pln(this.unitPrice() * this.qty()) : this.preview.value()?.itemsTotal ?? pln(0),
   );
   protected readonly shippingTotal = computed(() =>
     this.placed().length ? pln(this.placed().reduce((sum, o) => sum + (o.shippingTotal?.amount ?? 0), 0)) : this.offerId() ? this.methods.value()?.find((m) => m.id === this.methodId())?.price ?? pln(0) : this.preview.value()?.shippingTotal ?? pln(0),
@@ -240,6 +264,7 @@ export class CheckoutPage {
           source: 'BUY_NOW',
           offerId,
           quantity: this.qty(),
+          priceOfferId: this.usedPriceOfferId(),
           addressId,
           shippingMethodId: this.methodId(),
           pickupPointId: this.needsPoint() ? this.pointId() : null,
@@ -257,7 +282,9 @@ export class CheckoutPage {
       )
       .subscribe({
         next: (payment) => {
-          this.busy.set(false);
+          // Przy przekierowaniu przycisk zostaje zablokowany do zmiany strony, żeby szybki drugi klik nie utworzył drugiej płatności.
+          const redirecting = payment.status !== 'WAITING_FOR_BLIK' && !!payment.redirectUrl;
+          if (!redirecting) this.busy.set(false);
           if (payment.status === 'WAITING_FOR_BLIK') this.pending.set(payment);
           else if (payment.redirectUrl) location.href = payment.redirectUrl;
           else this.finish(payment);
@@ -265,6 +292,7 @@ export class CheckoutPage {
         error: (e) => {
           this.busy.set(false);
           this.toast.error(e);
+          if (this.priceOfferId() && !this.placed().length && [404, 409].includes((e as { status?: number })?.status ?? 0)) this.priceOfferRefused.set(true);
         },
       });
   }

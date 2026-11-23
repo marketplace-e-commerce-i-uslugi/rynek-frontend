@@ -73,7 +73,7 @@ export class ProfilePage {
   ];
 
   protected roleLabels(roles: string[]): string[] {
-    const map: Record<string, string> = { BUYER: 'Kupujący', SERVICE_PROVIDER: 'Usługodawca', MERCHANT: 'Merchant', ADMIN: 'Administrator' };
+    const map: Record<string, string> = { BUYER: 'Kupujący', SERVICE_PROVIDER: 'Usługodawca', MERCHANT: 'Sklep', ADMIN: 'Administrator' };
     return roles.map((r) => map[r] ?? r);
   }
 

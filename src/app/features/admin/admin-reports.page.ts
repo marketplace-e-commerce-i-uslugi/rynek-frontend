@@ -39,6 +39,10 @@ const REMOVE_LABEL: Record<TargetType, string> = { OFFER: 'Zablokuj ofertę', QU
   template: `
     <div class="page">
       <h1 class="t-h1" style="margin-bottom:12px">Zgłoszenia treści</h1>
+      <nav class="r-chips" aria-label="Panel administratora" style="margin-bottom:8px">
+        <a class="r-chip on" routerLink="/admin/zgloszenia" aria-current="page">Zgłoszenia treści</a>
+        <a class="r-chip" routerLink="/admin/weryfikacje">Weryfikacja kanałów</a>
+      </nav>
       <div class="row wrap-row" style="gap:8px">
         <div class="r-chips" role="radiogroup" aria-label="Status zgłoszeń">
           @for (s of statuses; track s.id) { <button type="button" class="r-chip" role="radio" [class.on]="status() === s.id" [attr.aria-checked]="status() === s.id" (click)="status.set(s.id)">{{ s.label }}</button> }

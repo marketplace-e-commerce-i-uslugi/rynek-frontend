@@ -18,6 +18,11 @@ export const IDENTITY_MOCKS = [
   route('identity', 'POST', '/api/v1/auth/oauth/google', () => tokens()),
   route('identity', 'POST', '/api/v1/auth/refresh', () => tokens()),
   route('identity', 'POST', '/api/v1/auth/logout', () => undefined),
+  route('identity', 'GET', '/api/v1/users/me/sessions', () => [
+    { id: 's-1', current: true, createdAt: new Date(Date.now() - 3_600_000).toISOString() },
+    { id: 's-2', current: false, createdAt: new Date(Date.now() - 3 * 86_400_000).toISOString() },
+  ]),
+  route('identity', 'POST', '/api/v1/users/me/sessions/logout-others', () => undefined),
   route('identity', 'POST', '/api/v1/auth/password/forgot', () => undefined),
   route('identity', 'POST', '/api/v1/auth/password/reset', ({ body }) => {
     if (!body?.token) throw new MockHttpError(422, 'Link do zmiany hasła wygasł. Poproś o nowy.');
@@ -106,6 +111,11 @@ export const CHANNEL_MOCKS = [
   route('channel', 'PUT', '/api/v1/channels/{channelId}/business-details', ({ body }) => body),
   route('channel', 'POST', '/api/v1/channels/{channelId}/verification', ({ db }) => ({ status: (db.verification = 'PENDING') })),
   route('channel', 'GET', '/api/v1/channels/{channelId}/verification', ({ db }) => ({ status: db.verification })),
+  route('channel', 'GET', '/api/v1/admin/channel-verifications', () => [
+    { channelId: 'ch-1', handle: 'sklep-qa', name: 'Sklep QA', companyName: 'Sklep QA Sp. z o.o.', nip: '5261040828', registeredAddress: 'ul. Handlowa 10, Warszawa', documents: [{ mediaId: 'm-1', url: null, submittedAt: new Date().toISOString() }] },
+  ]),
+  route('channel', 'POST', '/api/v1/admin/channel-verifications/{channelId}/approve', () => undefined),
+  route('channel', 'POST', '/api/v1/admin/channel-verifications/{channelId}/reject', () => undefined),
   route('channel', 'POST', '/api/v1/channels/{channelId}/follow', ({ db, params }) => {
     db.followed.add(params['channelId']);
     db.channels = db.channels.map((c) => (c.id === params['channelId'] ? { ...c, followersCount: c.followersCount + 1 } : c));

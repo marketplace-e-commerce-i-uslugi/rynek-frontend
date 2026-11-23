@@ -243,21 +243,22 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
             <aside>
               <div class="r-card only-web">
                 <div class="price-lg">{{ price() }}</div>
+                @if (o.status !== 'PUBLISHED' && !isOwn()) { <p class="r-error" role="status" style="margin:8px 0 0">Oferta chwilowo niedostępna. Sprzedawca ją wstrzymał.</p> }
                 @if (o.type === 'PRODUCT') {
                   <div class="r-meta"><r-icon name="truck" [size]="14" /> {{ deliveryText() }}</div>
                   @if (!isOwn()) {
-                    <button type="button" class="r-btn accent block" style="margin-top:12px" (click)="buyNow()" [disabled]="o.stock === 0">Kup teraz</button>
-                    <button type="button" class="r-btn secondary block" style="margin-top:8px" (click)="addToCart()" [disabled]="o.stock === 0">Dodaj do koszyka</button>
+                    <button type="button" class="r-btn accent block" style="margin-top:12px" (click)="buyNow()" [disabled]="o.stock === 0 || o.status !== 'PUBLISHED'">Kup teraz</button>
+                    <button type="button" class="r-btn secondary block" style="margin-top:8px" (click)="addToCart()" [disabled]="o.stock === 0 || o.status !== 'PUBLISHED'">Dodaj do koszyka</button>
                   }
                 } @else {
                   <div style="margin-top:12px"><r-booking-calendar [slots]="slots.value() ?? []" [(month)]="month" [(selectedSlot)]="slot" /></div>
                   @if (!isOwn()) {
-                    <button type="button" class="r-btn accent block" style="margin-top:12px" (click)="book()"><r-icon name="calendar" [size]="20" />Zarezerwuj termin</button>
+                    <button type="button" class="r-btn accent block" style="margin-top:12px" (click)="book()" [disabled]="o.status !== 'PUBLISHED'"><r-icon name="calendar" [size]="20" />Zarezerwuj termin</button>
                   }
                 }
                 @if (!isOwn()) {
                   <div class="row" style="margin-top:8px">
-                    <button type="button" class="r-btn ghost grow" (click)="message()"><r-icon name="chat" [size]="20" />Napisz</button>
+                    <button type="button" class="r-btn ghost grow" (click)="message()" [disabled]="o.status !== 'PUBLISHED'"><r-icon name="chat" [size]="20" />Napisz</button>
                     <a class="r-btn ghost grow" [attr.href]="phoneHref()" (click)="callClick($event)"><r-icon name="phone" [size]="20" />Zadzwoń</a>
                   </div>
                 } @else {
@@ -275,13 +276,15 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
           </div>
 
           @if (!isOwn()) {
+            @if (o.status !== 'PUBLISHED') { <p class="r-error only-mobile" role="status" style="margin:16px 0 0;text-align:center">Oferta chwilowo niedostępna. Sprzedawca ją wstrzymał.</p> }
             <div class="sticky-cta only-mobile">
-              <button type="button" class="r-btn icon ghost" (click)="message()" aria-label="Napisz do sprzedawcy"><r-icon name="chat" /></button>
+              <button type="button" class="r-btn icon ghost" (click)="message()" [disabled]="o.status !== 'PUBLISHED'" aria-label="Napisz do sprzedawcy"><r-icon name="chat" /></button>
               <a class="r-btn icon ghost" [attr.href]="phoneHref()" (click)="callClick($event)" aria-label="Zadzwoń do sprzedawcy"><r-icon name="phone" /></a>
               @if (o.type === 'PRODUCT') {
-                <button type="button" class="r-btn accent grow" (click)="buyNow()" [disabled]="o.stock === 0">Kup teraz</button>
+                <button type="button" class="r-btn icon ghost" (click)="addToCart()" [disabled]="o.stock === 0 || o.status !== 'PUBLISHED'" aria-label="Dodaj do koszyka"><r-icon name="cart" /></button>
+                <button type="button" class="r-btn accent grow" (click)="buyNow()" [disabled]="o.stock === 0 || o.status !== 'PUBLISHED'">Kup teraz</button>
               } @else {
-                <button type="button" class="r-btn accent grow" (click)="book()"><r-icon name="calendar" [size]="20" />Zarezerwuj termin</button>
+                <button type="button" class="r-btn accent grow" (click)="book()" [disabled]="o.status !== 'PUBLISHED'"><r-icon name="calendar" [size]="20" />Zarezerwuj termin</button>
               }
             </div>
           }
@@ -302,6 +305,8 @@ type Tab = 'opis' | 'parametry' | 'pytania' | 'opinie';
 })
 export class OfferPage {
   readonly id = input.required<string>();
+  /** ?tab=pytania (link z powiadomienia) otwiera zakładkę od razu. */
+  readonly tabParam = input<string | undefined>(undefined, { alias: 'tab' });
   private readonly api = inject(Apis);
   private readonly tracker = inject(EventTracker);
   private readonly auth = inject(AuthStore);
@@ -373,6 +378,10 @@ export class OfferPage {
   protected readonly phoneHref = computed(() => (this.about.value()?.phone ? `tel:${this.about.value()!.phone!.replace(/\s/g, '')}` : null));
 
   constructor() {
+    effect(() => {
+      const wanted = this.tabParam();
+      if (wanted === 'opis' || wanted === 'parametry' || wanted === 'pytania' || wanted === 'opinie') this.tab.set(wanted);
+    });
     effect(() => {
       const liked = this.offer()?.liked;
       if (liked != null) this.liked.set(liked);

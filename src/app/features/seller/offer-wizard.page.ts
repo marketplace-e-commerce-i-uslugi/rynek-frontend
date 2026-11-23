@@ -307,15 +307,15 @@ export class OfferWizardPage implements LeaveGuarded {
   protected readonly captionsMissing = signal(false);
   protected readonly canPublish = computed(() => !!this.title().trim() && (parseZloty(this.priceText()) ?? 0) > 0);
   protected readonly priceLabel = computed(() => {
-    const amount = parseZloty(this.priceText()) ?? 0;
+    const amount = Math.max(0, parseZloty(this.priceText()) ?? 0);
     return this.type() === 'SERVICE' ? `od ${formatMoney(pln(amount), { decimals: false })}/${this.unit()}` : formatMoney(pln(amount));
   });
 
   protected readonly previewCard = computed<OfferCard>(() => {
     const c = this.channel.value();
     return {
-      id: this.draftId() ?? 'podglad', type: this.type(), title: this.title() || 'Tytuł oferty', price: pln(parseZloty(this.priceText()) ?? 0),
-      priceUnit: this.type() === 'SERVICE' ? this.unit() : null, condition: this.type() === 'PRODUCT' ? this.condition() : null, thumbnailUrl: null, tone: 1,
+      id: this.draftId() ?? 'podglad', type: this.type(), title: this.title() || 'Tytuł oferty', price: pln(Math.max(0, parseZloty(this.priceText()) ?? 0)),
+      priceUnit: this.type() === 'SERVICE' ? this.unit() : null, condition: this.type() === 'PRODUCT' ? this.condition() : null, thumbnailUrl: this.photos()[0]?.media.url || null, tone: 1,
       placeholder: this.title().split(' ')[0] || 'Podgląd', videoDurationSec: this.video()?.durationSec ?? null,
       channel: { id: c?.id ?? '', handle: c?.handle ?? '', name: c?.name ?? this.auth.user()?.displayName ?? 'Twój kanał', verified: c?.verified ?? false },
       rating: c?.rating ?? { average: 0, count: 0 }, location: 'Twoja lokalizacja', nextSlot: null,

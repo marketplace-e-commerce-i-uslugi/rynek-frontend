@@ -3,6 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { apiResource } from '../../core/api/api-resource';
 import { Apis } from '../../core/api/apis';
 import type { Availability, Booking, BookingStatus } from '../../core/api/models';
+import { ConfirmService } from '../../core/confirm.service';
+import { formatMoney } from '../../core/format/format';
 import { DateTimePipe, MoneyPipe } from '../../core/format/format.pipes';
 import { ToastService } from '../../core/toast.service';
 import { Sheet } from '../../ui/sheet';
@@ -91,7 +93,7 @@ const DAYS = ['', 'Poniedziałek', 'Wtorek', 'Środa', 'Czwartek', 'Piątek', 'S
       <r-sheet title="Zaproponuj inny termin" (closed)="proposeFor.set(null)">
         <p class="t-cap">{{ b.customerName }} · obecnie {{ b.start | dateTime }}</p>
         <label class="r-label" for="nt" style="margin-top:8px">Nowy termin</label>
-        <div class="r-input"><input id="nt" type="datetime-local" [(ngModel)]="proposeAt" /></div>
+        <div class="r-input"><input id="nt" type="datetime-local" [(ngModel)]="proposeAt" [min]="minPropose()" /></div>
         <button type="button" class="r-btn block" style="margin-top:12px" [disabled]="!proposeAt" (click)="propose(b)">Wyślij propozycję</button>
       </r-sheet>
     }
@@ -102,6 +104,7 @@ export class SellerBookingsPage {
   readonly usluga = input<string | undefined>(undefined);
   private readonly api = inject(Apis);
   private readonly toast = inject(ToastService);
+  private readonly confirm = inject(ConfirmService);
   protected readonly statuses: { label: string; value: BookingStatus | null }[] = [{ label: 'Wszystkie', value: null }, { label: 'Oczekuje', value: 'Oczekuje' }, { label: 'Inny termin', value: 'Inny termin' }, { label: 'Potwierdzone', value: 'Potwierdzona' }, { label: 'Wykonane', value: 'Wykonana' }, { label: 'Anulowane', value: 'Anulowana' }];
   protected readonly tab = signal<'list' | 'availability'>('list');
   protected readonly status = signal<BookingStatus | null>(null);
@@ -109,6 +112,11 @@ export class SellerBookingsPage {
   protected readonly serviceId = signal<string | null>(null);
   protected readonly draft = signal<Availability | null>(null);
   protected proposeAt = '';
+  /** Najwcześniejszy termin propozycji: teraz (backend i tak odrzuca przeszłość). */
+  protected minPropose(): string {
+    const d = new Date(Date.now() - new Date().getTimezoneOffset() * 60_000);
+    return d.toISOString().slice(0, 16);
+  }
   protected readonly cls = statusClass;
 
   protected readonly bookings = apiResource({ params: () => ({ status: this.status() }), stream: ({ params }) => this.api.booking.listSellerBookings(params.status) });
@@ -153,12 +161,20 @@ export class SellerBookingsPage {
     this.api.booking.setAvailability(this.serviceId()!, this.draft()!).subscribe({ next: () => this.toast.show('Dostępność zapisana'), error: (e) => this.toast.error(e) });
   }
 
-  protected act(b: Booking, action: 'accept' | 'decline' | 'complete'): void {
+  protected async act(b: Booking, action: 'accept' | 'decline' | 'complete'): Promise<void> {
+    if (action === 'decline') {
+      const refund = b.paymentId ? ` Zaliczka ${formatMoney(b.deposit)} wróci do klienta.` : '';
+      const ok = await this.confirm.ask({ title: `Odrzucić rezerwację „${b.offerTitle}”?`, message: `Klient dostanie informację o odrzuceniu.${refund}`, confirm: 'Odrzuć rezerwację', cancel: 'Zostaw', danger: true });
+      if (!ok) return;
+    }
     const label = { accept: 'Rezerwacja potwierdzona', decline: 'Rezerwacja odrzucona', complete: 'Oznaczono jako wykonane — klient dostanie prośbę o opinię' }[action];
     this.api.booking[action](b.id).subscribe({ next: () => (this.toast.show(label), this.bookings.reload()), error: (e) => this.toast.error(e) });
   }
 
-  protected cancel(b: Booking): void {
+  protected async cancel(b: Booking): Promise<void> {
+    const refund = b.paymentId ? ` Zaliczka ${formatMoney(b.deposit)} wróci do klienta.` : '';
+    const ok = await this.confirm.ask({ title: `Anulować rezerwację „${b.offerTitle}”?`, message: `Klient dostanie informację o anulowaniu.${refund}`, confirm: 'Anuluj rezerwację', cancel: 'Zostaw', danger: true });
+    if (!ok) return;
     this.api.booking.cancelBooking(b.id).subscribe({ next: () => (this.toast.show('Rezerwacja anulowana, zaliczka wraca do klienta'), this.bookings.reload()), error: (e) => this.toast.error(e) });
   }
 

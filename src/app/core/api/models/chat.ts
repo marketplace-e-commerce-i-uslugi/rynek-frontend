@@ -36,6 +36,10 @@ export interface PriceOffer {
   id: Id;
   price: Money;
   status: 'PENDING' | 'ACCEPTED' | 'DECLINED';
+  /** Do kiedy zaakceptowana cena obowiązuje (24 h od decyzji sprzedawcy); brak przed akceptacją. */
+  expiresAt?: string | null;
+  /** Cena wykorzystana w zamówieniu. */
+  used?: boolean;
 }
 
 export interface SendMessageRequest {

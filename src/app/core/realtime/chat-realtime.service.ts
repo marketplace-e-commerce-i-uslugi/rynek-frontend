@@ -18,7 +18,7 @@ export const STOMP_CLIENT_FACTORY = new InjectionToken<(config: StompConfig) => 
 export type RealtimeStatus = 'off' | 'connecting' | 'online' | 'offline';
 
 export interface ChatEvent {
-  type: 'message' | 'read' | 'typing';
+  type: 'message' | 'read' | 'typing' | 'price-decided';
   chatId: string;
   message?: ChatMessage;
 }

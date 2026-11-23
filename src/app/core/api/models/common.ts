@@ -51,6 +51,13 @@ export interface RatingSummaryRef {
   count: number;
 }
 
+/** Aktywna sesja konta (urządzenie); `current` to ta, z której patrzysz. */
+export interface AuthSession {
+  id: Id;
+  current: boolean;
+  createdAt: IsoDateTime;
+}
+
 export interface Address {
   id: Id;
   label?: string;

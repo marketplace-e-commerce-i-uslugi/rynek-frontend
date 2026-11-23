@@ -16,7 +16,7 @@ export class ToastService {
   show(text: string, kind: Toast['kind'] = 'ok'): void {
     const id = ++this.seq;
     this.toasts.update((list) => [...list, { id, text, kind }].slice(-3));
-    setTimeout(() => this.dismiss(id), 4000);
+    setTimeout(() => this.dismiss(id), kind === 'error' ? 8000 : 4000);
   }
 
   error(error: unknown): void {

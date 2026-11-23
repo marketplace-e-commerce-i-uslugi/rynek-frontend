@@ -20,6 +20,17 @@ import { StateView } from '../../ui/state-view';
             <div class="r-stat"><div class="l">Dostępne</div><div class="v" style="font-size:22px">{{ b.available | money }}</div></div>
             <div class="r-stat"><div class="l">Oczekujące</div><div class="v" style="font-size:22px">{{ b.pending | money }}</div></div>
           </div>
+          @if (b.commissionPercent) { <p class="t-cap" style="margin-top:8px">Kwoty są po odjęciu prowizji platformy: {{ b.commissionPercent }}% wartości towarów (bez dostawy).</p> }
+        }
+      </r-state>
+      <h2 class="t-h3 section">Przychody</h2>
+      <r-state [res]="earnings" emptyTitle="Brak przychodów" emptyIcon="card">
+        @for (e of earnings.value()?.items ?? []; track e.referenceId) {
+          <div class="list-row">
+            <span class="grow">{{ e.label ?? (e.type === 'BOOKING' ? 'Zaliczka' : 'Zamówienie') }} · {{ e.createdAt | shortDate }}<span class="t-cap" style="display:block">Od kupującego {{ e.gross | money }} · prowizja {{ e.commission | money }}</span></span>
+            <b>{{ e.net | money }}</b>
+            <span class="r-status" [class.ok]="e.released && !e.refunded" [class.warn]="!e.released && !e.refunded">{{ e.refunded ? 'Zwrócono' : e.released ? 'Dostępne' : 'Oczekuje' }}</span>
+          </div>
         }
       </r-state>
       <h2 class="t-h3 section">Rachunek do wypłat</h2>
@@ -43,6 +54,7 @@ export class SellerPayoutsPage {
   private readonly cdr = inject(ChangeDetectorRef);
   protected readonly balance = apiResource({ stream: () => this.api.payment.getBalance() });
   protected readonly payouts = apiResource({ stream: () => this.api.payment.listPayouts() });
+  protected readonly earnings = apiResource({ stream: () => this.api.payment.listEarnings() });
   protected holder = '';
   protected iban = '';
   protected readonly spaces = /\s/g;

@@ -9,7 +9,7 @@ import { BarChart } from './bar-chart';
 import { RANGES } from './overview.page';
 
 const METRICS = [
-  { id: 'views', label: 'Wyświetlenia' }, { id: 'videoViews', label: 'Obejrzenia filmów' }, { id: 'orders', label: 'Zamówienia' }, { id: 'revenue', label: 'Przychód' },
+  { id: 'views', label: 'Wyświetlenia' }, { id: 'videoViews', label: 'Obejrzenia filmów' }, { id: 'orders', label: 'Zamówienia' }, { id: 'revenue', label: 'Przychód (towary)' },
 ];
 
 /** Statystyki: analytics /timeseries?metric=&range=, lejek oferty /seller/analytics/offers/{id}, jakość oferty catalog /quality-score. */
@@ -40,7 +40,7 @@ const METRICS = [
 
       <div class="r-card" style="margin-top:12px">
         <div class="row wrap-row">
-          <h2 class="t-h3 grow">Lejek oferty</h2>
+          <h2 class="t-h3 grow">Lejek oferty@if (offerTitle(); as t) {: {{ t }}}</h2>
           <label class="r-input" style="min-width:260px"><span class="sr-only">Oferta</span>
             <select [ngModel]="offerId()" (ngModelChange)="offerId.set($event)">
               @for (o of offers.value() ?? []; track o.id) { <option [value]="o.id">{{ o.title }}</option> }
@@ -80,6 +80,7 @@ export class SellerStatsPage {
   protected readonly offers = apiResource({ stream: () => this.api.catalog.listAllMyOffers() });
   protected readonly funnel = apiResource({ params: () => this.offerId() ?? undefined, stream: ({ params }) => this.api.analytics.getOfferStats(params) });
   protected readonly quality = apiResource({ params: () => this.offerId() ?? undefined, stream: ({ params }) => this.api.catalog.getQualityScore(params) });
+  protected readonly offerTitle = computed(() => this.offers.value()?.find((o) => o.id === this.offerId())?.title ?? null);
   protected readonly metricLabel = computed(() => METRICS.find((m) => m.id === this.metric())!.label);
   protected readonly steps = computed(() => {
     const f = this.funnel.value();

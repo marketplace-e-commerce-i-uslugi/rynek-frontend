@@ -6,12 +6,12 @@ import { ChangeDetectionStrategy, Component } from '@angular/core';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { style: 'display:block' },
   styles: `
-    .cover { position: relative; aspect-ratio: 960 / 288; width: 100%; background: var(--surface); overflow: hidden; border-radius: var(--radius-xl); }
+    .cover { position: relative; aspect-ratio: 960 / 288; width: 100%; background: var(--surface); overflow: hidden; border-radius: var(--radius-xl); container-type: inline-size; }
     svg { position: absolute; inset: 0; width: 100%; height: 100%; }
     .b { fill: var(--brand); } .i { fill: var(--ink); } .a { fill: var(--accent); } .t { fill: var(--media-2); } .d { fill: var(--brand-tint); } .p { fill: var(--surface); }
     .txt { position: absolute; left: 5%; bottom: 12%; width: 44%; }
-    .word { font: 800 clamp(40px, 11vw, 120px)/0.95 var(--font-sans); letter-spacing: -.03em; color: var(--ink); }
-    .claim { font: 500 14px/20px var(--font-sans); color: var(--ink-muted); margin-top: 8px; }
+    .word { font: 800 12.5cqw/0.95 var(--font-sans); letter-spacing: -.03em; color: var(--ink); }
+    .claim { font: 500 max(10px, 1.5cqw)/1.4 var(--font-sans); color: var(--ink-muted); margin-top: 1cqw; }
   `,
   template: `
     <div class="cover" role="img" aria-label="Rynek — Zobacz, zanim kupisz.">
