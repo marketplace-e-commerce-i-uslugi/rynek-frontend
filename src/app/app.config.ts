@@ -8,6 +8,7 @@ import { provideRouter, withComponentInputBinding, withInMemoryScrolling, withRo
 import { routes } from './app.routes';
 import { authInterceptor } from './core/auth/auth.interceptor';
 import { AuthStore } from './core/auth/auth.store';
+import { RuntimeConfig } from './core/config/runtime-config';
 import { idempotencyInterceptor } from './core/http/idempotency.interceptor';
 import { languageInterceptor } from './core/http/language.interceptor';
 import { mockInterceptor } from './core/http/mock.interceptor';
@@ -22,6 +23,7 @@ export const appConfig: ApplicationConfig = {
     provideRouter(routes, withComponentInputBinding(), withInMemoryScrolling({ scrollPositionRestoration: 'top', anchorScrolling: 'enabled' }), withRouterConfig({ canceledNavigationResolution: 'computed' })),
     // Kolejność ma znaczenie: mockInterceptor jest najbliżej sieci, żeby widzieć surowy status z backendu (501 itd.).
     provideHttpClient(withFetch(), withInterceptors([authInterceptor, languageInterceptor, idempotencyInterceptor, mockInterceptor])),
+    provideAppInitializer(() => inject(RuntimeConfig).load()),
     provideAppInitializer(() => inject(AuthStore).restore()),
   ],
 };

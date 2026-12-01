@@ -1,7 +1,9 @@
-import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, ElementRef, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthStore } from '../../core/auth/auth.store';
+import { GoogleIdentity } from '../../core/auth/google-identity';
+import { RuntimeConfig } from '../../core/config/runtime-config';
 import { describeError } from '../../core/http/api-error';
 import { Cover } from '../../ui/cover';
 
@@ -27,7 +29,11 @@ import { Cover } from '../../ui/cover';
         @if (error()) { <p class="r-error" role="alert">{{ error() }}</p> }
         <button type="submit" class="r-btn block" [disabled]="busy()">{{ busy() ? 'Logowanie…' : 'Zaloguj się' }}</button>
       </form>
-      <button type="button" class="r-btn ghost block" style="margin-top:8px" (click)="google()" [disabled]="busy()">Zaloguj się przez Google</button>
+      @if (googleClientId) {
+        <div #googleHost style="margin-top:8px;display:flex;justify-content:center;min-height:44px"></div>
+      } @else {
+        <button type="button" class="r-btn ghost block" style="margin-top:8px" (click)="google()" [disabled]="busy()">Zaloguj się przez Google</button>
+      }
       <div class="row" style="justify-content:space-between;margin-top:16px">
         <a routerLink="/haslo" class="brandc" style="font-weight:700">Nie pamiętasz hasła?</a>
         <a routerLink="/rejestracja" [queryParams]="{ next: next() }" class="brandc" style="font-weight:700">Załóż konto</a>
@@ -39,10 +45,23 @@ export class LoginPage {
   readonly next = input<string>('/');
   private readonly auth = inject(AuthStore);
   private readonly router = inject(Router);
+  private readonly googleIdentity = inject(GoogleIdentity);
+  /** Ustawiony: prawdziwy przycisk Google; pusty: symulator identity-service. */
+  protected readonly googleClientId = inject(RuntimeConfig).googleClientId;
+  private readonly googleHost = viewChild<ElementRef<HTMLElement>>('googleHost');
   protected login = '';
   protected password = '';
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+
+  constructor() {
+    afterNextRender(() => {
+      const host = this.googleHost()?.nativeElement;
+      if (!host) return;
+      this.googleIdentity.renderButton(host, this.googleClientId, (idToken) => this.run(this.auth.loginWithGoogle(idToken)))
+        .catch(() => this.error.set('Logowanie przez Google jest teraz niedostępne. Zaloguj się e-mailem.'));
+    });
+  }
 
   protected submit(): void {
     if (!this.login || !this.password) {
@@ -52,7 +71,7 @@ export class LoginPage {
     this.run(this.auth.login(this.login, this.password));
   }
 
-  /** Google Identity Services nie jest jeszcze podpięte — wysyłamy token zastępczy do identity-service. */
+  /** Bez GOOGLE_CLIENT_ID (praca lokalna): token zastępczy dla symulatora w identity-service. */
   protected google(): void {
     this.run(this.auth.loginWithGoogle('google-id-token'));
   }
