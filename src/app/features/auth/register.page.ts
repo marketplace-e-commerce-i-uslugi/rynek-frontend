@@ -30,7 +30,7 @@ import { describeError } from '../../core/http/api-error';
         <label class="r-check-row">
           <input type="checkbox" class="sr-only" name="terms" [(ngModel)]="terms" />
           <span class="r-cb" [class.on]="terms" aria-hidden="true"></span>
-          Akceptuję regulamin i politykę prywatności
+          <span>Akceptuję <a routerLink="/regulamin" target="_blank" class="brandc">regulamin</a> i <a routerLink="/polityka-prywatnosci" target="_blank" class="brandc">politykę prywatności</a></span>
         </label>
         @if (error()) { <p class="r-error" role="alert">{{ error() }}</p> }
         <button type="submit" class="r-btn block" style="margin-top:12px" [disabled]="busy()">{{ busy() ? 'Tworzenie konta…' : 'Załóż konto' }}</button>

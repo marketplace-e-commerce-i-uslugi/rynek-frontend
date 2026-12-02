@@ -46,6 +46,8 @@ export const routes: Routes = [
       { path: 'logowanie', title: 'Zaloguj się — Rynek', canActivate: [guestGuard], loadComponent: () => import('./features/auth/login.page').then((m) => m.LoginPage) },
       { path: 'rejestracja', title: 'Załóż konto — Rynek', canActivate: [guestGuard], loadComponent: () => import('./features/auth/register.page').then((m) => m.RegisterPage) },
       { path: 'haslo', title: 'Reset hasła — Rynek', loadComponent: () => import('./features/auth/password.page').then((m) => m.PasswordPage) },
+      { path: 'regulamin', title: 'Regulamin — Rynek', loadComponent: () => import('./features/legal/terms.page').then((m) => m.TermsPage) },
+      { path: 'polityka-prywatnosci', title: 'Polityka prywatności — Rynek', loadComponent: () => import('./features/legal/privacy.page').then((m) => m.PrivacyPage) },
       { path: 'witaj', title: 'Witaj na Rynku', canActivate: [authGuard], loadComponent: () => import('./features/onboarding/onboarding.page').then((m) => m.OnboardingPage) },
       { path: 'koszyk', title: 'Koszyk — Rynek', canActivate: [authGuard], loadComponent: () => import('./features/checkout/cart.page').then((m) => m.CartPage) },
       { path: 'zamowienie', title: 'Dostawa i płatność — Rynek', canActivate: [authGuard], loadComponent: () => import('./features/checkout/checkout.page').then((m) => m.CheckoutPage) },
